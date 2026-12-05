@@ -1,0 +1,448 @@
+import { NextResponse } from 'next/server';
+import { getServiceSupabase } from '@/lib/supabase';
+import { verifyAdminRequest } from '@/lib/adminAuth';
+import { getLmsState, saveLmsState, extractYouTubeId } from '@/lib/lmsStore';
+
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
+const FASTAPI_URL = (process.env.FASTAPI_URL || process.env.NEXT_PUBLIC_FASTAPI_URL || '').replace(/\/$/, '');
+
+async function tryProxyToFastApi(request: Request, subpath: string) {
+  if (!FASTAPI_URL) return null;
+  try {
+    const urlObj = new URL(request.url);
+    const targetUrl = `${FASTAPI_URL}/api/${subpath}${urlObj.search}`;
+    const headers: Record<string, string> = {};
+    const auth = request.headers.get('authorization');
+    if (auth) headers['Authorization'] = auth;
+    const ct = request.headers.get('content-type');
+    if (ct) headers['Content-Type'] = ct;
+
+    const init: RequestInit = { method: request.method, headers, cache: 'no-store' };
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      init.body = await request.text();
+    }
+    const res = await fetch(targetUrl, init);
+    const data = await res.json();
+    return NextResponse.json(data, { status: res.status });
+  } catch {
+    return null;
+  }
+}
+
+async function verifyApprovedStudent(trackingId: string, contact: string) {
+  const supabase = getServiceSupabase();
+  const cleanId = trackingId.trim().toUpperCase();
+  const cleanContact = contact.trim().toLowerCase();
+
+  const { data: rows, error } = await supabase
+    .from('registrations')
+    .select('tracking_id, full_name, email, phone, category, institution, status')
+    .eq('tracking_id', cleanId);
+
+  if (error || !rows || rows.length === 0) {
+    return { ok: false as const, status: 401, error: 'Invalid Tracking ID or Email/Phone. Please verify your details on /status.' };
+  }
+
+  const reg = rows[0];
+  const emailMatch = (reg.email || '').trim().toLowerCase() === cleanContact;
+  const phoneDigits = (reg.phone || '').replace(/\D/g, '');
+  const contactDigits = cleanContact.replace(/\D/g, '');
+  const phoneMatch = Boolean(contactDigits) && phoneDigits.endsWith(contactDigits.slice(-10));
+
+  if (!emailMatch && !phoneMatch) {
+    return { ok: false as const, status: 401, error: 'Email or Phone number does not match this Tracking ID.' };
+  }
+
+  if (reg.status !== 'Approved' && reg.status !== 'Added to VIP Group') {
+    return {
+      ok: false as const,
+      status: 403,
+      error: `Portal access unlocks once your payment is approved. Current status: ${reg.status}.`,
+    };
+  }
+
+  return { ok: true as const, student: reg };
+}
+
+async function handleRequest(request: Request, context: { params: { path: string[] } }) {
+  const pathParts = context.params.path || [];
+  const subpath = pathParts.join('/');
+
+  const proxied = await tryProxyToFastApi(request, subpath);
+  if (proxied) return proxied;
+
+  try {
+    const method = request.method.toUpperCase();
+    const url = new URL(request.url);
+
+    // 1. PUBLIC: GET /api/lms/courses
+    if (method === 'GET' && subpath === 'courses') {
+      const state = await getLmsState();
+      const courses = state.courses.map((c) => ({
+        ...c,
+        lesson_count: state.lessons.filter((l) => l.course_id === c.id && l.is_published).length,
+      }));
+      return NextResponse.json({ success: true, courses }, { headers: { 'Cache-Control': 'no-store' } });
+    }
+
+    // 2. PUBLIC: POST /api/lms/waitlist
+    if (method === 'POST' && subpath === 'waitlist') {
+      const body = await request.json();
+      const courseId = Number(body.course_id);
+      const fullName = String(body.full_name || '').trim();
+      const email = String(body.email || '').trim().toLowerCase();
+      const phone = String(body.phone || '').trim();
+
+      if (!courseId || !fullName || !email.includes('@')) {
+        return NextResponse.json({ detail: 'Please provide your full name and a valid email address.' }, { status: 400 });
+      }
+
+      const state = await getLmsState();
+      const course = state.courses.find((c) => c.id === courseId);
+      if (!course) return NextResponse.json({ detail: 'Course not found.' }, { status: 404 });
+      if (course.is_available) return NextResponse.json({ detail: 'This course is already open for enrollment!' }, { status: 400 });
+
+      const exists = state.waitlist.find((w) => w.course_id === courseId && w.email === email);
+      if (exists) {
+        return NextResponse.json({ success: true, message: `You are already on the priority waitlist for ${course.title}.` });
+      }
+
+      state.waitlist.unshift({
+        id: Date.now(),
+        course_id: courseId,
+        course_title: course.title,
+        full_name: fullName,
+        email,
+        phone,
+        created_at: new Date().toISOString(),
+      });
+      await saveLmsState(state);
+      return NextResponse.json({
+        success: true,
+        message: `Added to priority waitlist for ${course.title}! We will notify you as soon as enrollment opens.`,
+      });
+    }
+
+    // 3. PORTAL LOGIN: POST /api/lms/portal/login
+    if (method === 'POST' && subpath === 'portal/login') {
+      const body = await request.json();
+      const check = await verifyApprovedStudent(String(body.tracking_id || ''), String(body.contact || ''));
+      if (!check.ok) {
+        return NextResponse.json({ detail: check.error }, { status: check.status });
+      }
+      return NextResponse.json({
+        success: true,
+        student: {
+          tracking_id: check.student.tracking_id,
+          full_name: check.student.full_name,
+          email: check.student.email,
+          category: check.student.category || 'uniben',
+          institution: check.student.institution || '',
+          status: check.student.status,
+        },
+      });
+    }
+
+    // 4. PORTAL DASHBOARD: GET /api/lms/portal/dashboard?tracking_id=...
+    if (method === 'GET' && subpath === 'portal/dashboard') {
+      const trackingId = (url.searchParams.get('tracking_id') || '').trim().toUpperCase();
+      const state = await getLmsState();
+      const publishedLessons = state.lessons
+        .filter((l) => l.is_published)
+        .sort((a, b) => a.week_number - b.week_number || a.lesson_order - b.lesson_order);
+      const studentProg = state.progress[trackingId] || {};
+      const completedCount = publishedLessons.filter((l) => studentProg[l.id]).length;
+      const totalLessons = publishedLessons.length;
+      const progressPercent = totalLessons > 0 ? Math.round((completedCount / totalLessons) * 100) : 0;
+
+      let currentWeek = publishedLessons[publishedLessons.length - 1]?.week_number || 1;
+      for (const l of publishedLessons) {
+        if (!studentProg[l.id]) {
+          currentWeek = l.week_number;
+          break;
+        }
+      }
+
+      const lessonMap = new Map(state.lessons.map((l) => [l.id, l]));
+      const recentFeedback = state.submissions
+        .filter((s) => s.tracking_id === trackingId && s.instructor_feedback)
+        .sort((a, b) => (b.reviewed_at || '').localeCompare(a.reviewed_at || ''))
+        .slice(0, 5)
+        .map((s) => ({
+          lesson_id: s.lesson_id,
+          lesson_title: lessonMap.get(s.lesson_id)?.title || `Lesson ${s.lesson_id}`,
+          week_number: lessonMap.get(s.lesson_id)?.week_number || 1,
+          status: s.status,
+          instructor_feedback: s.instructor_feedback,
+          reviewed_at: s.reviewed_at,
+        }));
+
+      return NextResponse.json({
+        success: true,
+        summary: {
+          total_lessons: totalLessons,
+          completed_lessons: completedCount,
+          progress_percent: progressPercent,
+          current_week: currentWeek,
+        },
+        announcements: state.announcements.filter((a) => a.is_active).slice(0, 10),
+        recent_feedback: recentFeedback,
+      });
+    }
+
+    // 5. PORTAL CURRICULUM: GET /api/lms/portal/curriculum?tracking_id=...
+    if (method === 'GET' && subpath === 'portal/curriculum') {
+      const trackingId = (url.searchParams.get('tracking_id') || '').trim().toUpperCase();
+      const state = await getLmsState();
+      const studentProg = state.progress[trackingId] || {};
+      const studentNotes = state.notes[trackingId] || {};
+
+      const lessons = state.lessons
+        .filter((l) => l.is_published)
+        .sort((a, b) => a.week_number - b.week_number || a.lesson_order - b.lesson_order)
+        .map((l) => {
+          const sub = state.submissions.find((s) => s.tracking_id === trackingId && s.lesson_id === l.id);
+          return {
+            ...l,
+            completed: Boolean(studentProg[l.id]),
+            student_note: studentNotes[l.id] || '',
+            code_state: {
+              draft_code: sub?.draft_code || l.starter_code || '',
+              submitted_code: sub?.submitted_code || null,
+              execution_output: sub?.execution_output || null,
+              execution_error: sub?.execution_error || null,
+              status: sub?.status || 'Not Started',
+              instructor_feedback: sub?.instructor_feedback || null,
+              submitted_at: sub?.submitted_at || null,
+              reviewed_at: sub?.reviewed_at || null,
+            },
+          };
+        });
+
+      return NextResponse.json({ success: true, lessons }, { headers: { 'Cache-Control': 'no-store' } });
+    }
+
+    // 6. PROGRESS TOGGLE: POST /api/lms/portal/progress/:lessonId/toggle
+    if (method === 'POST' && pathParts[0] === 'portal' && pathParts[1] === 'progress' && pathParts[3] === 'toggle') {
+      const lessonId = Number(pathParts[2]);
+      const body = await request.json();
+      const trackingId = String(body.tracking_id || '').trim().toUpperCase();
+      const state = await getLmsState();
+      if (!state.progress[trackingId]) state.progress[trackingId] = {};
+      state.progress[trackingId][lessonId] = Boolean(body.completed);
+      await saveLmsState(state);
+      return NextResponse.json({ success: true, lesson_id: lessonId, completed: Boolean(body.completed) });
+    }
+
+    // 7. STUDENT NOTEPAD: PUT /api/lms/portal/notes/:lessonId
+    if (method === 'PUT' && pathParts[0] === 'portal' && pathParts[1] === 'notes') {
+      const lessonId = Number(pathParts[2]);
+      const body = await request.json();
+      const trackingId = String(body.tracking_id || '').trim().toUpperCase();
+      const state = await getLmsState();
+      if (!state.notes[trackingId]) state.notes[trackingId] = {};
+      state.notes[trackingId][lessonId] = String(body.content || '');
+      await saveLmsState(state);
+      return NextResponse.json({ success: true, message: 'Study note saved.' });
+    }
+
+    // 8. PYODIDE CODE AUTOSAVE: PUT /api/lms/portal/code/:lessonId
+    if (method === 'PUT' && pathParts[0] === 'portal' && pathParts[1] === 'code' && pathParts.length === 3) {
+      const lessonId = Number(pathParts[2]);
+      const body = await request.json();
+      const trackingId = String(body.tracking_id || '').trim().toUpperCase();
+      const state = await getLmsState();
+      let sub = state.submissions.find((s) => s.tracking_id === trackingId && s.lesson_id === lessonId);
+      const now = new Date().toISOString();
+      if (!sub) {
+        sub = {
+          id: Date.now(),
+          tracking_id: trackingId,
+          student_name: body.student_name || trackingId,
+          lesson_id: lessonId,
+          draft_code: String(body.draft_code || ''),
+          submitted_code: null,
+          execution_output: null,
+          execution_error: null,
+          status: 'Draft',
+          instructor_feedback: null,
+          submitted_at: null,
+          reviewed_at: null,
+          updated_at: now,
+        };
+        state.submissions.unshift(sub);
+      } else {
+        sub.draft_code = String(body.draft_code || '');
+        if (body.student_name) sub.student_name = body.student_name;
+        sub.updated_at = now;
+      }
+      await saveLmsState(state);
+      return NextResponse.json({ success: true, message: 'Draft auto-saved.' });
+    }
+
+    // 9. PYODIDE CODE SUBMIT: POST /api/lms/portal/code/:lessonId/submit
+    if (method === 'POST' && pathParts[0] === 'portal' && pathParts[1] === 'code' && pathParts[3] === 'submit') {
+      const lessonId = Number(pathParts[2]);
+      const body = await request.json();
+      const trackingId = String(body.tracking_id || '').trim().toUpperCase();
+      const state = await getLmsState();
+      let sub = state.submissions.find((s) => s.tracking_id === trackingId && s.lesson_id === lessonId);
+      const now = new Date().toISOString();
+      if (!sub) {
+        sub = {
+          id: Date.now(),
+          tracking_id: trackingId,
+          student_name: body.student_name || trackingId,
+          lesson_id: lessonId,
+          draft_code: String(body.code || ''),
+          submitted_code: String(body.code || ''),
+          execution_output: String(body.execution_output || ''),
+          execution_error: String(body.execution_error || ''),
+          status: 'Submitted',
+          instructor_feedback: null,
+          submitted_at: now,
+          reviewed_at: null,
+          updated_at: now,
+        };
+        state.submissions.unshift(sub);
+      } else {
+        sub.draft_code = String(body.code || '');
+        sub.submitted_code = String(body.code || '');
+        sub.execution_output = String(body.execution_output || '');
+        sub.execution_error = String(body.execution_error || '');
+        if (body.student_name) sub.student_name = body.student_name;
+        sub.status = 'Submitted';
+        sub.submitted_at = now;
+        sub.updated_at = now;
+      }
+      await saveLmsState(state);
+      return NextResponse.json({
+        success: true,
+        message: 'Code & execution output pushed to your instructor for review!',
+        status: sub.status,
+        submitted_at: now,
+      });
+    }
+
+    // ===============================================================
+    // ADMIN ENDPOINTS (Require valid admin Bearer token)
+    // ===============================================================
+    if (pathParts[0] === 'admin') {
+      if (!verifyAdminRequest(request)) {
+        return NextResponse.json({ error: 'Unauthorized access.' }, { status: 401 });
+      }
+
+      const state = await getLmsState();
+
+      if (method === 'PATCH' && pathParts[1] === 'courses' && pathParts[3] === 'toggle') {
+        const courseId = Number(pathParts[2]);
+        const course = state.courses.find((c) => c.id === courseId);
+        if (!course) return NextResponse.json({ error: 'Course not found.' }, { status: 404 });
+        course.is_available = !course.is_available;
+        course.badge_text = course.is_available ? 'Cohort Open' : 'Coming Soon';
+        await saveLmsState(state);
+        return NextResponse.json({ success: true, course });
+      }
+
+      if (method === 'GET' && pathParts[1] === 'lessons') {
+        return NextResponse.json({
+          success: true,
+          lessons: [...state.lessons].sort((a, b) => a.week_number - b.week_number || a.lesson_order - b.lesson_order),
+        });
+      }
+
+      if (method === 'PUT' && pathParts[1] === 'lessons') {
+        const lessonId = Number(pathParts[2]);
+        const body = await request.json();
+        const lesson = state.lessons.find((l) => l.id === lessonId);
+        if (!lesson) return NextResponse.json({ error: 'Lesson not found.' }, { status: 404 });
+        if (body.title !== undefined) lesson.title = body.title;
+        if (body.summary !== undefined) lesson.summary = body.summary;
+        if (body.youtube_url !== undefined) {
+          lesson.youtube_url = String(body.youtube_url || '').trim();
+          lesson.youtube_video_id = extractYouTubeId(lesson.youtube_url);
+        }
+        if (body.lesson_notes !== undefined) lesson.lesson_notes = body.lesson_notes;
+        if (body.assignment_title !== undefined) lesson.assignment_title = body.assignment_title;
+        if (body.assignment_prompt !== undefined) lesson.assignment_prompt = body.assignment_prompt;
+        if (body.starter_code !== undefined) lesson.starter_code = body.starter_code;
+        if (body.is_published !== undefined) lesson.is_published = Boolean(body.is_published);
+        await saveLmsState(state);
+        return NextResponse.json({
+          success: true,
+          message: `Week ${lesson.week_number} lesson updated and synced to Student Portal!`,
+          youtube_video_id: lesson.youtube_video_id,
+        });
+      }
+
+      if (method === 'GET' && pathParts[1] === 'submissions') {
+        const lessonMap = new Map(state.lessons.map((l) => [l.id, l]));
+        const submissions = [...state.submissions]
+          .sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''))
+          .map((s) => ({
+            ...s,
+            week_number: lessonMap.get(s.lesson_id)?.week_number || 1,
+            lesson_title: lessonMap.get(s.lesson_id)?.title || 'Lesson',
+          }));
+        return NextResponse.json({ success: true, submissions });
+      }
+
+      if (method === 'POST' && pathParts[1] === 'submissions' && pathParts[3] === 'review') {
+        const subId = Number(pathParts[2]);
+        const body = await request.json();
+        const sub = state.submissions.find((s) => s.id === subId);
+        if (!sub) return NextResponse.json({ error: 'Submission not found.' }, { status: 404 });
+        sub.status = body.status || 'Reviewed';
+        sub.instructor_feedback = String(body.instructor_feedback || '');
+        sub.reviewed_at = new Date().toISOString();
+        await saveLmsState(state);
+        return NextResponse.json({
+          success: true,
+          message: `Submission marked as ${sub.status} and synced to student's portal!`,
+        });
+      }
+
+      if (method === 'GET' && pathParts[1] === 'announcements') {
+        return NextResponse.json({ success: true, announcements: state.announcements });
+      }
+
+      if (method === 'POST' && pathParts[1] === 'announcements') {
+        const body = await request.json();
+        state.announcements.unshift({
+          id: Date.now(),
+          title: String(body.title || '').trim(),
+          message: String(body.message || '').trim(),
+          priority: body.priority || 'normal',
+          is_active: true,
+          created_at: new Date().toISOString(),
+        });
+        await saveLmsState(state);
+        return NextResponse.json({ success: true, message: 'Announcement published to Student Portal!' });
+      }
+
+      if (method === 'DELETE' && pathParts[1] === 'announcements') {
+        const id = Number(pathParts[2]);
+        state.announcements = state.announcements.filter((a) => a.id !== id);
+        await saveLmsState(state);
+        return NextResponse.json({ success: true, message: 'Announcement removed.' });
+      }
+
+      if (method === 'GET' && pathParts[1] === 'waitlist') {
+        return NextResponse.json({ success: true, waitlist: state.waitlist });
+      }
+    }
+
+    return NextResponse.json({ error: 'LMS endpoint not found.' }, { status: 404 });
+  } catch (err: any) {
+    console.error('LMS Bridge Error:', err);
+    return NextResponse.json({ error: err.message || 'Internal LMS error' }, { status: 500 });
+  }
+}
+
+export const GET = handleRequest;
+export const POST = handleRequest;
+export const PUT = handleRequest;
+export const PATCH = handleRequest;
+export const DELETE = handleRequest;

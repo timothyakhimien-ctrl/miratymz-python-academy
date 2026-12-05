@@ -14,7 +14,7 @@ export default function SiteShell({
   initialPromo?: PublicPromoData;
 }) {
   const pathname = usePathname();
-  const isAdminRoute = pathname?.startsWith('/miraadmintymz');
+  const isAdminRoute = pathname?.startsWith('/miraadmintymz') || pathname?.startsWith('/admin');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Close mobile menu on route change
@@ -169,15 +169,18 @@ export default function SiteShell({
           </Link>
 
           {/* Desktop Nav */}
-          <nav className="hidden md:flex items-center gap-8 text-sm font-semibold text-slate-600">
+          <nav className="hidden md:flex items-center gap-6 text-sm font-semibold text-slate-600">
+            <Link href="/courses" className="hover:text-brand-700 transition font-bold text-brand-800">
+              Course Catalog
+            </Link>
             <Link href="/#curriculum" className="hover:text-brand-700 transition">
               8-Week Curriculum
             </Link>
             <Link href="/#pricing" className="hover:text-brand-700 transition">
               Fees &amp; Offers
             </Link>
-            <Link href="/#why-python" className="hover:text-brand-700 transition">
-              Why Python?
+            <Link href="/portal" className="hover:text-emerald-700 transition font-bold text-emerald-800">
+              Student Portal
             </Link>
             <Link href="/#faq" className="hover:text-brand-700 transition">
               FAQ
@@ -227,6 +230,20 @@ export default function SiteShell({
         {/* Mobile Navigation Drawer */}
         {mobileMenuOpen && (
           <div className="md:hidden bg-white border-t border-slate-200 px-4 py-4 space-y-2 shadow-lg animate-in fade-in slide-in-from-top-2 duration-200">
+            <Link
+              href="/courses"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block px-3.5 py-2.5 rounded-xl text-sm font-bold text-brand-900 bg-brand-50/70 hover:bg-brand-100 transition"
+            >
+              Course Catalog (All Tracks)
+            </Link>
+            <Link
+              href="/portal"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block px-3.5 py-2.5 rounded-xl text-sm font-bold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 transition"
+            >
+              Student Learning Portal
+            </Link>
             <Link
               href="/#pricing"
               onClick={() => setMobileMenuOpen(false)}

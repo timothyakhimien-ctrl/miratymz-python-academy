@@ -40,6 +40,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { formatNaira } from '@/lib/utils';
+import AdminLmsPanel from '@/components/AdminLmsPanel';
 
 interface SchoolData {
   id: string;
@@ -65,8 +66,8 @@ export default function AdminPage() {
   const [authError, setAuthError] = useState('');
   const [dashboardError, setDashboardError] = useState('');
 
-  // Active Tab: 'overview' | 'registrations' | 'schools' | 'settings'
-  const [activeTab, setActiveTab] = useState<'overview' | 'registrations' | 'schools' | 'settings'>('registrations');
+  // Active Tab: 'overview' | 'registrations' | 'schools' | 'lms' | 'settings'
+  const [activeTab, setActiveTab] = useState<'overview' | 'registrations' | 'schools' | 'lms' | 'settings'>('registrations');
 
   // Registrations Data State
   const [registrations, setRegistrations] = useState<any[]>([]);
@@ -800,6 +801,18 @@ export default function AdminPage() {
         >
           <SchoolIcon className="w-4 h-4" />
           <span>Schools ({schools.length})</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('lms')}
+          className={`pb-3 flex items-center gap-2 transition border-b-2 whitespace-nowrap ${
+            activeTab === 'lms'
+              ? 'border-brand-800 text-brand-900'
+              : 'border-transparent text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <FileText className="w-4 h-4" />
+          <span>Learning Portal &amp; LMS</span>
         </button>
 
         <button
@@ -1582,6 +1595,17 @@ export default function AdminPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* ============================================================ */}
+      {/* TAB 4B: TWO-WAY LEARNING PORTAL & LMS MANAGEMENT             */}
+      {/* ============================================================ */}
+      {activeTab === 'lms' && token && (
+        <AdminLmsPanel
+          token={token}
+          onAuthExpired={() => handleAuthExpired()}
+          showToast={showToast}
+        />
       )}
 
       {/* ============================================================ */}

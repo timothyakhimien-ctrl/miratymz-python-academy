@@ -218,6 +218,22 @@ export default function HomePageClient({ initialPromo }: { initialPromo?: Public
               </button>
 
               <Link
+                href="/courses"
+                className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm px-5 py-3.5 rounded-xl transition flex items-center justify-center gap-2 shadow"
+              >
+                <BookOpen className="w-4 h-4 shrink-0" />
+                <span>Course Catalog</span>
+              </Link>
+
+              <Link
+                href="/portal"
+                className="bg-brand-900/80 hover:bg-brand-800 border border-brand-700 text-slate-200 font-bold text-xs sm:text-sm px-5 py-3.5 rounded-xl transition flex items-center justify-center gap-2"
+              >
+                <Code2 className="w-4 h-4 text-gold-400 shrink-0" />
+                <span>Student Portal</span>
+              </Link>
+
+              <Link
                 href="/status"
                 className="bg-brand-900/80 hover:bg-brand-800 border border-brand-700 text-slate-300 font-bold text-xs sm:text-sm px-5 py-3.5 rounded-xl transition flex items-center justify-center gap-2"
               >
