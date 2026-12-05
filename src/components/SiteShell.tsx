@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { Terminal, ShieldCheck, Mail, Phone, MapPin, MessageCircle, Flame, Clock, Menu, X, FileText, ChevronDown, Code2 } from 'lucide-react';
 import type { PublicPromoData } from '@/lib/promo';
 import BrandIntroOverlay from './BrandIntroOverlay';
+import DraggableWhatsApp from './DraggableWhatsApp';
 
 export default function SiteShell({
   children,
@@ -180,6 +181,9 @@ export default function SiteShell({
             <Link href="/courses" className="hover:text-brand-700 transition font-bold text-brand-800">
               Course Catalog
             </Link>
+            <Link href="/quiz" className="hover:text-gold-600 transition font-bold text-amber-700">
+              Python Quiz
+            </Link>
             <Link href="/#curriculum" className="hover:text-brand-700 transition">
               8-Week Curriculum
             </Link>
@@ -269,6 +273,12 @@ export default function SiteShell({
             <span>Course Catalog</span>
           </Link>
           <Link
+            href="/quiz"
+            className="inline-flex items-center gap-1 bg-gold-50 border border-gold-300 text-amber-900 text-[11px] font-extrabold px-3 py-1.5 rounded-full whitespace-nowrap shrink-0"
+          >
+            <span>Python Quiz</span>
+          </Link>
+          <Link
             href="/status"
             className="inline-flex items-center gap-1 bg-white border border-slate-200 text-slate-800 text-[11px] font-bold px-3 py-1.5 rounded-full whitespace-nowrap shrink-0"
           >
@@ -298,6 +308,13 @@ export default function SiteShell({
               className="block px-3.5 py-2.5 rounded-xl text-sm font-bold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 transition"
             >
               Student Learning Portal
+            </Link>
+            <Link
+              href="/quiz"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block px-3.5 py-2.5 rounded-xl text-sm font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 transition"
+            >
+              Python Poll Quiz Challenge
             </Link>
             <Link
               href="/#pricing"
@@ -361,25 +378,9 @@ export default function SiteShell({
       <main className="flex-1">{children}</main>
 
       {/* ============================================================ */}
-      {/* FLOATING PRO WHATSAPP CHAT WIDGET                            */}
+      {/* DRAGGABLE FLOATING WHATSAPP CHAT WIDGET                      */}
       {/* ============================================================ */}
-      <a
-        href={whatsappUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="Chat directly on WhatsApp with MiraTymz Admissions"
-        className="fixed bottom-4 right-3 sm:bottom-5 sm:right-6 z-40 flex items-center gap-2 bg-[#25D366] hover:bg-[#20ba59] text-white px-3 py-2.5 sm:px-4 sm:py-3 rounded-full shadow-2xl hover:shadow-green-500/40 transition-all duration-300 transform hover:scale-105 group border-2 border-white/30"
-      >
-        <span className="relative flex h-2.5 w-2.5 sm:h-3 sm:w-3">
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-80" />
-          <span className="relative inline-flex rounded-full h-2.5 w-2.5 sm:h-3 sm:w-3 bg-white" />
-        </span>
-        <MessageCircle className="w-5 h-5 text-white shrink-0" />
-        <div className="hidden sm:flex flex-col text-left leading-tight">
-          <span className="text-[10px] font-semibold text-emerald-100">Need Help?</span>
-          <span className="text-xs font-black tracking-wide whitespace-nowrap">WhatsApp MiraTymz</span>
-        </div>
-      </a>
+      <DraggableWhatsApp whatsappUrl={whatsappUrl} />
 
       {/* Footer */}
       <footer className="bg-brand-950 text-slate-300 border-t border-brand-900 pt-16 pb-12 mt-20">

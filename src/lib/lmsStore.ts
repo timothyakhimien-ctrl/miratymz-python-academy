@@ -65,6 +65,16 @@ export interface LmsWaitlistEntry {
   created_at: string;
 }
 
+export interface LmsQuizQuestion {
+  id: number;
+  question: string;
+  options: string[];
+  correct_index: number;
+  explanation: string;
+  points: number;
+  topic: string;
+}
+
 export interface LmsState {
   courses: LmsCourse[];
   lessons: LmsLesson[];
@@ -73,6 +83,7 @@ export interface LmsState {
   submissions: LmsCodeSubmission[];
   announcements: LmsAnnouncement[];
   waitlist: LmsWaitlistEntry[];
+  quiz_questions?: LmsQuizQuestion[];
 }
 
 export function extractYouTubeId(url?: string | null): string | null {
@@ -302,7 +313,56 @@ const DEFAULT_LMS_STATE: LmsState = {
     },
   ],
   waitlist: [],
+  quiz_questions: [
+    {
+      id: 1,
+      question: 'What is the output of: print(2 ** 3 + 1) in Python?',
+      options: ['7', '9', '6', '231'],
+      correct_index: 1,
+      explanation: 'In Python, ** is the exponentiation operator: 2 ** 3 equals 8, and 8 + 1 equals 9.',
+      points: 10,
+      topic: 'Week 1 • Operators',
+    },
+    {
+      id: 2,
+      question: 'Which Python data type stores key-value pairs like {"name": "Ada", "score": 95}?',
+      options: ['List', 'Tuple', 'Dictionary', 'Set'],
+      correct_index: 2,
+      explanation: 'A Python dictionary (dict) maps unique keys to values using curly braces {key: value}.',
+      points: 10,
+      topic: 'Week 4 • Data Structures',
+    },
+    {
+      id: 3,
+      question: 'What does len("MiraTymz") return?',
+      options: ['7', '8', '9', 'Error'],
+      correct_index: 1,
+      explanation: '"MiraTymz" has 8 characters, so len("MiraTymz") returns 8.',
+      points: 10,
+      topic: 'Week 1 • Strings',
+    },
+    {
+      id: 4,
+      question: 'Which keyword is used to define a reusable function in Python?',
+      options: ['function', 'fun', 'def', 'create'],
+      correct_index: 2,
+      explanation: 'Python functions are defined using the def keyword, followed by the function name and parentheses.',
+      points: 10,
+      topic: 'Week 3 • Functions',
+    },
+    {
+      id: 5,
+      question: 'Which module do you import in Python to generate random numbers or pick random items?',
+      options: ['math', 'random', 'json', 'sys'],
+      correct_index: 1,
+      explanation: 'Python includes the built-in random module for random.randint(), random.choice(), and random.sample().',
+      points: 10,
+      topic: 'Modules • Standard Library',
+    },
+  ],
 };
+
+export const DEFAULT_QUIZ_QUESTIONS = DEFAULT_LMS_STATE.quiz_questions!;
 
 export async function getLmsState(): Promise<LmsState> {
   try {

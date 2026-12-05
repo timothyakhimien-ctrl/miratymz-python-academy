@@ -42,6 +42,8 @@ import {
   X,
   ChevronDown,
   Code2,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { formatNaira } from '@/lib/utils';
 import AdminLmsPanel from '@/components/AdminLmsPanel';
@@ -73,6 +75,8 @@ export default function AdminPage() {
   // Active Tab: 'overview' | 'registrations' | 'schools' | 'lms' | 'settings'
   const [activeTab, setActiveTab] = useState<'overview' | 'registrations' | 'schools' | 'lms' | 'settings'>('registrations');
   const [adminSidebarOpen, setAdminSidebarOpen] = useState(false);
+  const [adminSidebarPinned, setAdminSidebarPinned] = useState(true);
+  const [adminSidebarHovered, setAdminSidebarHovered] = useState(false);
 
   // Registrations Data State
   const [registrations, setRegistrations] = useState<any[]>([]);
@@ -659,8 +663,10 @@ export default function AdminPage() {
     { id: 'settings' as const, label: 'Academy Settings', icon: Settings },
   ];
 
+  const isAdminSidebarExpanded = adminSidebarPinned || adminSidebarHovered;
+
   return (
-    <div className="min-h-screen bg-slate-100 flex flex-col lg:flex-row">
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-slate-100 flex flex-col lg:flex-row">
       {/* Toast Notification */}
       {toastMsg && (
         <div className="fixed bottom-6 right-6 z-50 bg-brand-900 text-white border border-brand-500/40 text-xs font-bold px-5 py-3 rounded-xl shadow-2xl flex items-center gap-2 animate-bounce">
@@ -697,23 +703,51 @@ export default function AdminPage() {
         </button>
       </div>
 
-      {/* Left Executive Sidebar */}
+      {/* CLAUDE-STYLE INDEPENDENT, COLLAPSIBLE & HOVER-EXPANDABLE EXECUTIVE SIDEBAR */}
       <aside
+        onMouseEnter={() => setAdminSidebarHovered(true)}
+        onMouseLeave={() => setAdminSidebarHovered(false)}
         className={`${
-          adminSidebarOpen ? 'block' : 'hidden'
-        } lg:flex w-full lg:w-72 bg-slate-950 text-slate-200 shrink-0 border-r border-slate-800 flex-col justify-between`}
+          adminSidebarOpen ? 'flex' : 'hidden'
+        } lg:flex flex-col justify-between shrink-0 bg-slate-950 text-slate-200 border-r border-slate-800 lg:h-screen lg:overflow-y-auto transition-all duration-200 ${
+          isAdminSidebarExpanded ? 'w-full lg:w-72' : 'w-full lg:w-[76px]'
+        }`}
       >
-        <div className="p-5 space-y-6">
-          <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
+        <div className={`${isAdminSidebarExpanded ? 'p-5' : 'p-3'} space-y-5`}>
+          <div className="hidden lg:flex items-center justify-between gap-2">
+            {isAdminSidebarExpanded && (
               <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
-                Active Session
+                MiraTymz Admin
               </span>
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            </div>
-            <div className="font-black text-base text-white">MiraTymz Admin</div>
-            <div className="text-[11px] text-slate-400">Admissions, Schools &amp; LMS Control</div>
+            )}
+            <button
+              type="button"
+              onClick={() => setAdminSidebarPinned((p) => !p)}
+              title={adminSidebarPinned ? 'Collapse sidebar (hover to peek)' : 'Pin sidebar open'}
+              className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition mx-auto lg:mx-0"
+            >
+              {adminSidebarPinned ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
+            </button>
           </div>
+
+          {isAdminSidebarExpanded ? (
+            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
+                  Active Session
+                </span>
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              </div>
+              <div className="font-black text-base text-white">MiraTymz Admin</div>
+              <div className="text-[11px] text-slate-400">Admissions, Schools &amp; LMS Control</div>
+            </div>
+          ) : (
+            <div className="hidden lg:flex justify-center" title="MiraTymz Admin">
+              <div className="w-10 h-10 rounded-xl bg-emerald-600/20 border border-emerald-500/40 text-gold-400 flex items-center justify-center">
+                <Shield className="w-5 h-5" />
+              </div>
+            </div>
+          )}
 
           <nav className="space-y-1.5">
             {adminNavItems.map((item) => {
@@ -723,11 +757,14 @@ export default function AdminPage() {
                 <button
                   key={item.id}
                   type="button"
+                  title={!isAdminSidebarExpanded ? item.label : undefined}
                   onClick={() => {
                     setActiveTab(item.id);
                     setAdminSidebarOpen(false);
                   }}
-                  className={`w-full flex items-center justify-between gap-2 px-4 py-3 rounded-xl text-xs sm:text-sm font-bold transition text-left ${
+                  className={`w-full flex items-center ${
+                    isAdminSidebarExpanded ? 'justify-between gap-2 px-4' : 'justify-center px-2'
+                  } py-3 rounded-xl text-xs sm:text-sm font-bold transition text-left ${
                     isActive
                       ? 'bg-emerald-600 text-white shadow-lg font-extrabold'
                       : 'text-slate-300 hover:bg-slate-900 hover:text-white'
@@ -735,9 +772,9 @@ export default function AdminPage() {
                 >
                   <span className="flex items-center gap-3 min-w-0">
                     <Icon className="w-4 h-4 shrink-0" />
-                    <span className="truncate">{item.label}</span>
+                    {isAdminSidebarExpanded && <span className="truncate">{item.label}</span>}
                   </span>
-                  {item.badge && item.badge > 0 ? (
+                  {isAdminSidebarExpanded && item.badge && item.badge > 0 ? (
                     <span className="bg-gold-500 text-brand-950 text-[10px] font-black px-2 py-0.5 rounded-full shrink-0">
                       {item.badge}
                     </span>
@@ -747,39 +784,42 @@ export default function AdminPage() {
             })}
           </nav>
 
-          <div className="pt-4 border-t border-slate-800 space-y-2">
-            <Link
-              href="/"
-              target="_blank"
-              className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-bold text-slate-300 hover:text-white transition"
-            >
-              <span>View Public Website</span>
-              <ExternalLink className="w-3.5 h-3.5 text-gold-400" />
-            </Link>
-            <Link
-              href="/portal"
-              target="_blank"
-              className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-bold text-slate-300 hover:text-white transition"
-            >
-              <span>Preview Student Portal</span>
-              <ExternalLink className="w-3.5 h-3.5 text-emerald-400" />
-            </Link>
-          </div>
+          {isAdminSidebarExpanded && (
+            <div className="pt-4 border-t border-slate-800 space-y-2">
+              <Link
+                href="/"
+                target="_blank"
+                className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-bold text-slate-300 hover:text-white transition"
+              >
+                <span>View Public Website</span>
+                <ExternalLink className="w-3.5 h-3.5 text-gold-400" />
+              </Link>
+              <Link
+                href="/portal"
+                target="_blank"
+                className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-bold text-slate-300 hover:text-white transition"
+              >
+                <span>Preview Student Portal</span>
+                <ExternalLink className="w-3.5 h-3.5 text-emerald-400" />
+              </Link>
+            </div>
+          )}
         </div>
 
-        <div className="p-5 border-t border-slate-800">
+        <div className={`${isAdminSidebarExpanded ? 'p-5' : 'p-3'} border-t border-slate-800`}>
           <button
             onClick={handleLogout}
+            title="Sign Out"
             className="w-full bg-slate-900 hover:bg-red-950/70 border border-slate-800 hover:border-red-800 text-slate-300 hover:text-white text-xs font-bold py-3 rounded-xl transition flex items-center justify-center gap-2"
           >
-            <LogOut className="w-4 h-4" />
-            <span>Sign Out</span>
+            <LogOut className="w-4 h-4 shrink-0" />
+            {isAdminSidebarExpanded && <span>Sign Out</span>}
           </button>
         </div>
       </aside>
 
-      {/* Main Executive Workspace */}
-      <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6 overflow-x-hidden">
+      {/* Main Executive Workspace (Independent scroll container) */}
+      <main className="flex-1 lg:h-screen lg:overflow-y-auto p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6 overflow-x-hidden">
         {/* Dashboard Error Banner */}
         {dashboardError && (
           <div className="bg-red-50 border-2 border-red-400 text-red-950 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">

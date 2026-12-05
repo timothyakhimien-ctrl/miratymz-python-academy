@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getServiceSupabase } from '@/lib/supabase';
 import { verifyAdminRequest } from '@/lib/adminAuth';
-import { getLmsState, saveLmsState, extractYouTubeId } from '@/lib/lmsStore';
+import { getLmsState, saveLmsState, extractYouTubeId, DEFAULT_QUIZ_QUESTIONS } from '@/lib/lmsStore';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -85,6 +85,16 @@ async function handleRequest(request: Request, context: { params: { path: string
         lesson_count: state.lessons.filter((l) => l.course_id === c.id && l.is_published).length,
       }));
       return NextResponse.json({ success: true, courses }, { headers: { 'Cache-Control': 'no-store' } });
+    }
+
+    // 1B. PUBLIC QUIZ POLLS: GET /api/lms/quiz
+    if (method === 'GET' && subpath === 'quiz') {
+      const state = await getLmsState();
+      const questions =
+        Array.isArray(state.quiz_questions) && state.quiz_questions.length > 0
+          ? state.quiz_questions
+          : DEFAULT_QUIZ_QUESTIONS;
+      return NextResponse.json({ success: true, questions }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
     // 2. PUBLIC: POST /api/lms/waitlist
@@ -431,6 +441,58 @@ async function handleRequest(request: Request, context: { params: { path: string
 
       if (method === 'GET' && pathParts[1] === 'waitlist') {
         return NextResponse.json({ success: true, waitlist: state.waitlist });
+      }
+
+      // ADMIN QUIZ CRUD
+      if (pathParts[1] === 'quiz') {
+        if (!Array.isArray(state.quiz_questions)) {
+          state.quiz_questions = [...DEFAULT_QUIZ_QUESTIONS];
+        }
+
+        if (method === 'GET') {
+          return NextResponse.json({ success: true, questions: state.quiz_questions });
+        }
+
+        if (method === 'POST') {
+          const body = await request.json();
+          const newQ = {
+            id: Date.now(),
+            question: String(body.question || '').trim(),
+            options: Array.isArray(body.options) ? body.options.map((o: any) => String(o).trim()).filter(Boolean) : [],
+            correct_index: Number(body.correct_index) || 0,
+            explanation: String(body.explanation || '').trim(),
+            points: Number(body.points) || 10,
+            topic: String(body.topic || 'Python Challenge').trim(),
+          };
+          if (!newQ.question || newQ.options.length < 2) {
+            return NextResponse.json({ error: 'Question and at least 2 options are required.' }, { status: 400 });
+          }
+          state.quiz_questions.push(newQ);
+          await saveLmsState(state);
+          return NextResponse.json({ success: true, message: 'Quiz question added!', questions: state.quiz_questions });
+        }
+
+        if (method === 'PUT' && pathParts[2]) {
+          const qId = Number(pathParts[2]);
+          const body = await request.json();
+          const target = state.quiz_questions.find((q) => q.id === qId);
+          if (!target) return NextResponse.json({ error: 'Question not found.' }, { status: 404 });
+          if (body.question !== undefined) target.question = String(body.question).trim();
+          if (Array.isArray(body.options)) target.options = body.options.map((o: any) => String(o).trim()).filter(Boolean);
+          if (body.correct_index !== undefined) target.correct_index = Number(body.correct_index) || 0;
+          if (body.explanation !== undefined) target.explanation = String(body.explanation).trim();
+          if (body.points !== undefined) target.points = Number(body.points) || 10;
+          if (body.topic !== undefined) target.topic = String(body.topic).trim();
+          await saveLmsState(state);
+          return NextResponse.json({ success: true, message: 'Quiz question updated!', questions: state.quiz_questions });
+        }
+
+        if (method === 'DELETE' && pathParts[2]) {
+          const qId = Number(pathParts[2]);
+          state.quiz_questions = state.quiz_questions.filter((q) => q.id !== qId);
+          await saveLmsState(state);
+          return NextResponse.json({ success: true, message: 'Quiz question deleted.', questions: state.quiz_questions });
+        }
       }
     }
 

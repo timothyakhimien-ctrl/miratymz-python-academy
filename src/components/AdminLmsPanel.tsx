@@ -14,6 +14,9 @@ import {
   Send,
   ToggleLeft,
   ToggleRight,
+  HelpCircle,
+  Plus,
+  Copy,
 } from 'lucide-react';
 
 interface AdminLmsPanelProps {
@@ -23,7 +26,7 @@ interface AdminLmsPanelProps {
 }
 
 export default function AdminLmsPanel({ token, onAuthExpired, showToast }: AdminLmsPanelProps) {
-  const [subTab, setSubTab] = useState<'lessons' | 'submissions' | 'catalog'>('lessons');
+  const [subTab, setSubTab] = useState<'lessons' | 'submissions' | 'catalog' | 'quiz'>('lessons');
   const [loading, setLoading] = useState(false);
 
   // Data
@@ -42,29 +45,45 @@ export default function AdminLmsPanel({ token, onAuthExpired, showToast }: Admin
   const [newAnnMsg, setNewAnnMsg] = useState('');
   const [postingAnn, setPostingAnn] = useState(false);
 
+  // Quiz & Poll Manager State
+  const [quizQuestions, setQuizQuestions] = useState<any[]>([]);
+  const [qText, setQText] = useState('');
+  const [qOptA, setQOptA] = useState('');
+  const [qOptB, setQOptB] = useState('');
+  const [qOptC, setQOptC] = useState('');
+  const [qOptD, setQOptD] = useState('');
+  const [qCorrectIdx, setQCorrectIdx] = useState(0);
+  const [qPoints, setQPoints] = useState(10);
+  const [qTopic, setQTopic] = useState('Python Challenge');
+  const [qExplanation, setQExplanation] = useState('');
+  const [editingQuizId, setEditingQuizId] = useState<number | null>(null);
+  const [savingQuiz, setSavingQuiz] = useState(false);
+
   const loadAllLmsData = async () => {
     setLoading(true);
     try {
       const headers = { Authorization: `Bearer ${token}` };
-      const [lRes, sRes, cRes, aRes, wRes] = await Promise.all([
+      const [lRes, sRes, cRes, aRes, wRes, qRes] = await Promise.all([
         fetch('/api/lms/admin/lessons', { headers, cache: 'no-store' }),
         fetch('/api/lms/admin/submissions', { headers, cache: 'no-store' }),
         fetch('/api/lms/courses', { cache: 'no-store' }),
         fetch('/api/lms/admin/announcements', { headers, cache: 'no-store' }),
         fetch('/api/lms/admin/waitlist', { headers, cache: 'no-store' }),
+        fetch('/api/lms/admin/quiz', { headers, cache: 'no-store' }),
       ]);
 
-      if ([lRes, sRes, aRes, wRes].some((r) => r.status === 401)) {
+      if ([lRes, sRes, aRes, wRes, qRes].some((r) => r.status === 401)) {
         onAuthExpired();
         return;
       }
 
-      const [lData, sData, cData, aData, wData] = await Promise.all([
+      const [lData, sData, cData, aData, wData, qData] = await Promise.all([
         lRes.json(),
         sRes.json(),
         cRes.json(),
         aRes.json(),
         wRes.json(),
+        qRes.json(),
       ]);
 
       if (lData.lessons) {
@@ -84,6 +103,7 @@ export default function AdminLmsPanel({ token, onAuthExpired, showToast }: Admin
       if (cData.courses) setCourses(cData.courses);
       if (aData.announcements) setAnnouncements(aData.announcements);
       if (wData.waitlist) setWaitlist(wData.waitlist);
+      if (qData.questions) setQuizQuestions(qData.questions);
     } catch (err) {
       console.error('LMS Admin load error:', err);
     } finally {
@@ -244,6 +264,78 @@ export default function AdminLmsPanel({ token, onAuthExpired, showToast }: Admin
     }
   };
 
+  const resetQuizForm = () => {
+    setEditingQuizId(null);
+    setQText('');
+    setQOptA('');
+    setQOptB('');
+    setQOptC('');
+    setQOptD('');
+    setQCorrectIdx(0);
+    setQPoints(10);
+    setQTopic('Python Challenge');
+    setQExplanation('');
+  };
+
+  const handleSaveQuizQuestion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const options = [qOptA, qOptB, qOptC, qOptD].map((s) => s.trim()).filter(Boolean);
+    if (!qText.trim() || options.length < 2) {
+      alert('Please enter a question and at least 2 poll options.');
+      return;
+    }
+    setSavingQuiz(true);
+    try {
+      const url = editingQuizId ? `/api/lms/admin/quiz/${editingQuizId}` : '/api/lms/admin/quiz';
+      const method = editingQuizId ? 'PUT' : 'POST';
+      const res = await fetch(url, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          question: qText.trim(),
+          options,
+          correct_index: Math.min(qCorrectIdx, options.length - 1),
+          points: qPoints,
+          topic: qTopic.trim() || 'Python Challenge',
+          explanation: qExplanation.trim(),
+        }),
+      });
+      if (res.status === 401) {
+        onAuthExpired();
+        return;
+      }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to save question');
+      if (data.questions) setQuizQuestions(data.questions);
+      showToast(data.message || 'Quiz question saved & synced to /quiz!');
+      resetQuizForm();
+    } catch (err: any) {
+      alert(err.message);
+    } finally {
+      setSavingQuiz(false);
+    }
+  };
+
+  const handleDeleteQuizQuestion = async (id: number) => {
+    if (!confirm('Delete this quiz poll question?')) return;
+    try {
+      const res = await fetch(`/api/lms/admin/quiz/${id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (res.ok && data.questions) {
+        setQuizQuestions(data.questions);
+        showToast('Quiz question removed.');
+      }
+    } catch {
+      // ignore
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Sub-navigation */}
@@ -279,6 +371,17 @@ export default function AdminLmsPanel({ token, onAuthExpired, showToast }: Admin
         >
           <BookOpen className="w-4 h-4" />
           <span>Courses, Announcements &amp; Waitlist ({waitlist.length})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSubTab('quiz')}
+          className={`px-4 py-2 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 ${
+            subTab === 'quiz' ? 'bg-brand-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <HelpCircle className="w-4 h-4" />
+          <span>Quiz &amp; Poll Manager ({quizQuestions.length})</span>
         </button>
       </div>
 
@@ -638,6 +741,207 @@ export default function AdminLmsPanel({ token, onAuthExpired, showToast }: Admin
                     ))}
                   </div>
                 )}
+              </div>
+            </div>
+          )}
+
+          {/* 4. QUIZ & POLL MANAGER */}
+          {subTab === 'quiz' && (
+            <div className="space-y-6">
+              <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h3 className="text-base font-black text-slate-900">Shareable Python Poll Challenge (/quiz)</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Create or edit WhatsApp-poll-style Python questions. Copy the link below to share on WhatsApp groups and attract new students!
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText('https://miratymz-python-academy.vercel.app/quiz');
+                    showToast('Copied https://miratymz-python-academy.vercel.app/quiz to clipboard!');
+                  }}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl shadow transition inline-flex items-center gap-1.5 shrink-0"
+                >
+                  <Copy className="w-4 h-4" />
+                  <span>Copy /quiz Link</span>
+                </button>
+              </div>
+
+              {/* Add / Edit Question Form */}
+              <form
+                onSubmit={handleSaveQuizQuestion}
+                className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4"
+              >
+                <div className="flex items-center justify-between">
+                  <h4 className="text-sm font-black text-slate-900 flex items-center gap-1.5">
+                    <Plus className="w-4 h-4 text-brand-700" />
+                    <span>{editingQuizId ? 'Edit Poll Question' : 'Add New Poll Question'}</span>
+                  </h4>
+                  {editingQuizId && (
+                    <button
+                      type="button"
+                      onClick={resetQuizForm}
+                      className="text-xs font-bold text-slate-500 hover:text-slate-800 underline"
+                    >
+                      Cancel Edit
+                    </button>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Question *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. What will print(len([10, 20, 30])) output?"
+                    value={qText}
+                    onChange={(e) => setQText(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Option A *</label>
+                    <input
+                      type="text"
+                      required
+                      value={qOptA}
+                      onChange={(e) => setQOptA(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Option B *</label>
+                    <input
+                      type="text"
+                      required
+                      value={qOptB}
+                      onChange={(e) => setQOptB(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Option C (Optional)</label>
+                    <input
+                      type="text"
+                      value={qOptC}
+                      onChange={(e) => setQOptC(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Option D (Optional)</label>
+                    <input
+                      type="text"
+                      value={qOptD}
+                      onChange={(e) => setQOptD(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Correct Option</label>
+                    <select
+                      value={qCorrectIdx}
+                      onChange={(e) => setQCorrectIdx(Number(e.target.value))}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm bg-white"
+                    >
+                      <option value={0}>Option A</option>
+                      <option value={1}>Option B</option>
+                      <option value={2}>Option C</option>
+                      <option value={3}>Option D</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Points</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={qPoints}
+                      onChange={(e) => setQPoints(Number(e.target.value) || 10)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Topic Tag</label>
+                    <input
+                      type="text"
+                      value={qTopic}
+                      onChange={(e) => setQTopic(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Explanation (Shown after answering)</label>
+                  <input
+                    type="text"
+                    placeholder="Explain why the answer is correct..."
+                    value={qExplanation}
+                    onChange={(e) => setQExplanation(e.target.value)}
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={savingQuiz}
+                  className="bg-brand-800 hover:bg-brand-900 text-white font-extrabold text-xs px-5 py-2.5 rounded-xl shadow transition"
+                >
+                  {savingQuiz ? 'Saving...' : editingQuizId ? 'Update Poll Question' : 'Add Poll Question'}
+                </button>
+              </form>
+
+              {/* Existing Questions List */}
+              <div className="space-y-3">
+                {quizQuestions.map((q, idx) => (
+                  <div
+                    key={q.id}
+                    className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="space-y-1">
+                      <div className="text-[11px] font-black text-brand-700">
+                        Q{idx + 1} &bull; {q.topic} &bull; +{q.points} pts
+                      </div>
+                      <div className="font-bold text-sm text-slate-900">{q.question}</div>
+                      <div className="text-xs text-slate-500">
+                        Correct: <strong className="text-emerald-700">{q.options?.[q.correct_index]}</strong>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingQuizId(q.id);
+                          setQText(q.question || '');
+                          setQOptA(q.options?.[0] || '');
+                          setQOptB(q.options?.[1] || '');
+                          setQOptC(q.options?.[2] || '');
+                          setQOptD(q.options?.[3] || '');
+                          setQCorrectIdx(q.correct_index || 0);
+                          setQPoints(q.points || 10);
+                          setQTopic(q.topic || 'Python Challenge');
+                          setQExplanation(q.explanation || '');
+                        }}
+                        className="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs px-3 py-1.5 rounded-xl"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteQuizQuestion(q.id)}
+                        className="bg-red-50 hover:bg-red-100 text-red-600 p-2 rounded-xl"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           )}

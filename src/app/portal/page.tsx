@@ -21,6 +21,8 @@ import {
   ShieldCheck,
   Save,
   ExternalLink,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import PyodideRunner from '@/components/PyodideRunner';
 
@@ -68,6 +70,8 @@ export default function StudentPortalPage() {
 
   const [activeTab, setActiveTab] = useState<PortalTab>('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarPinned, setSidebarPinned] = useState(true);
+  const [sidebarHovered, setSidebarHovered] = useState(false);
   const [lessons, setLessons] = useState<LessonItem[]>([]);
   const [selectedLessonId, setSelectedLessonId] = useState<number>(1);
   const [dashboardData, setDashboardData] = useState<any>(null);
@@ -298,10 +302,12 @@ export default function StudentPortalPage() {
     current_week: 1,
   };
 
+  const isSidebarExpanded = sidebarPinned || sidebarHovered;
+
   return (
-    <div className="min-h-screen bg-slate-100 flex flex-col lg:flex-row">
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-slate-100 flex flex-col lg:flex-row">
       {/* Mobile Portal Top Bar */}
-      <div className="lg:hidden bg-brand-950 text-white px-4 py-3 flex items-center justify-between border-b border-brand-800">
+      <div className="lg:hidden bg-brand-950 text-white px-4 py-3 flex items-center justify-between border-b border-brand-800 sticky top-0 z-30">
         <div className="min-w-0">
           <div className="text-xs font-black text-gold-400 uppercase tracking-wider">Student Portal</div>
           <div className="text-sm font-bold truncate">{student.full_name}</div>
@@ -315,22 +321,51 @@ export default function StudentPortalPage() {
         </button>
       </div>
 
-      {/* JAMB-PORTAL-STYLE LEFT SIDEBAR */}
+      {/* CLAUDE-STYLE INDEPENDENT, COLLAPSIBLE & HOVER-EXPANDABLE SIDEBAR */}
       <aside
+        onMouseEnter={() => setSidebarHovered(true)}
+        onMouseLeave={() => setSidebarHovered(false)}
         className={`${
-          sidebarOpen ? 'block' : 'hidden'
-        } lg:block w-full lg:w-72 bg-brand-950 text-slate-200 shrink-0 border-r border-brand-900 flex flex-col justify-between`}
+          sidebarOpen ? 'flex' : 'hidden'
+        } lg:flex flex-col justify-between shrink-0 bg-brand-950 text-slate-200 border-r border-brand-900 lg:h-screen lg:overflow-y-auto transition-all duration-200 ${
+          isSidebarExpanded ? 'w-full lg:w-72' : 'w-full lg:w-[76px]'
+        }`}
       >
-        <div className="p-5 space-y-6">
-          {/* Student Profile Card */}
-          <div className="bg-brand-900/70 border border-brand-800 rounded-2xl p-4 space-y-1">
-            <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
-              Verified Student
-            </span>
-            <div className="font-extrabold text-sm text-white truncate">{student.full_name}</div>
-            <div className="text-xs font-mono text-gold-400">{student.tracking_id}</div>
-            <div className="text-[11px] text-slate-400 truncate">{student.institution || student.category}</div>
+        <div className={`${isSidebarExpanded ? 'p-5' : 'p-3'} space-y-5`}>
+          {/* Collapse / Pin Toggle Header */}
+          <div className="hidden lg:flex items-center justify-between gap-2">
+            {isSidebarExpanded && (
+              <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
+                MiraTymz Portal
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => setSidebarPinned((p) => !p)}
+              title={sidebarPinned ? 'Collapse sidebar (hover to peek)' : 'Pin sidebar open'}
+              className="p-2 rounded-xl bg-brand-900/80 hover:bg-brand-800 border border-brand-800 text-slate-300 hover:text-white transition mx-auto lg:mx-0"
+            >
+              {sidebarPinned ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
+            </button>
           </div>
+
+          {/* Student Profile Card */}
+          {isSidebarExpanded ? (
+            <div className="bg-brand-900/70 border border-brand-800 rounded-2xl p-4 space-y-1">
+              <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
+                Verified Student
+              </span>
+              <div className="font-extrabold text-sm text-white truncate">{student.full_name}</div>
+              <div className="text-xs font-mono text-gold-400">{student.tracking_id}</div>
+              <div className="text-[11px] text-slate-400 truncate">{student.institution || student.category}</div>
+            </div>
+          ) : (
+            <div className="hidden lg:flex justify-center" title={student.full_name}>
+              <div className="w-10 h-10 rounded-xl bg-emerald-600/30 border border-emerald-500/40 text-gold-400 font-black text-sm flex items-center justify-center">
+                {student.full_name?.charAt(0)?.toUpperCase() || 'S'}
+              </div>
+            </div>
+          )}
 
           {/* Sidebar Links */}
           <nav className="space-y-1.5">
@@ -341,25 +376,28 @@ export default function StudentPortalPage() {
                 <button
                   key={item.id}
                   type="button"
+                  title={!isSidebarExpanded ? item.label : undefined}
                   onClick={() => {
                     setActiveTab(item.id);
                     setSidebarOpen(false);
                   }}
-                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs sm:text-sm font-bold transition text-left ${
+                  className={`w-full flex items-center ${
+                    isSidebarExpanded ? 'gap-3 px-4' : 'justify-center px-2'
+                  } py-3 rounded-xl text-xs sm:text-sm font-bold transition text-left ${
                     isActive
                       ? 'bg-gold-500 text-brand-950 shadow-md font-black'
                       : 'text-slate-300 hover:bg-brand-900 hover:text-white'
                   }`}
                 >
                   <Icon className="w-4 h-4 shrink-0" />
-                  <span>{item.label}</span>
+                  {isSidebarExpanded && <span className="truncate">{item.label}</span>}
                 </button>
               );
             })}
           </nav>
 
           {/* Active Week Quick Switcher */}
-          {lessons.length > 0 && (
+          {isSidebarExpanded && lessons.length > 0 && (
             <div className="pt-4 border-t border-brand-900 space-y-2">
               <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
                 Active Module
@@ -379,20 +417,21 @@ export default function StudentPortalPage() {
           )}
         </div>
 
-        <div className="p-5 border-t border-brand-900">
+        <div className={`${isSidebarExpanded ? 'p-5' : 'p-3'} border-t border-brand-900`}>
           <button
             type="button"
+            title="Sign Out of Portal"
             onClick={handleLogout}
             className="w-full flex items-center justify-center gap-2 bg-brand-900 hover:bg-red-900/60 text-slate-200 hover:text-white text-xs font-bold py-2.5 rounded-xl transition"
           >
-            <LogOut className="w-4 h-4" />
-            <span>Sign Out of Portal</span>
+            <LogOut className="w-4 h-4 shrink-0" />
+            {isSidebarExpanded && <span>Sign Out of Portal</span>}
           </button>
         </div>
       </aside>
 
-      {/* MAIN PORTAL WORKSPACE */}
-      <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto space-y-6">
+      {/* MAIN PORTAL WORKSPACE (Independent scroll container) */}
+      <main className="flex-1 lg:h-screen lg:overflow-y-auto p-4 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto space-y-6">
         {loadingData && lessons.length === 0 ? (
           <div className="flex items-center justify-center py-24 text-slate-500 gap-2">
             <Loader2 className="w-6 h-6 animate-spin text-brand-700" />

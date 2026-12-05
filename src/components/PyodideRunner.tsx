@@ -12,6 +12,7 @@ import {
   MessageSquare,
   Save,
 } from 'lucide-react';
+import PythonCodeEditor from './PythonCodeEditor';
 
 declare global {
   interface Window {
@@ -265,28 +266,14 @@ json.dumps({"stdout": _stdout.getvalue(), "stderr": _stderr.getvalue() + _err_ms
         </div>
       </div>
 
-      {/* Code Editor */}
+      {/* Code Editor (VS Code / PyCharm-style Syntax Highlighting) */}
       <div className="p-3 sm:p-4">
-        <textarea
+        <PythonCodeEditor
           value={code}
-          onChange={(e) => setCode(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Tab') {
-              e.preventDefault();
-              const target = e.currentTarget;
-              const start = target.selectionStart;
-              const end = target.selectionEnd;
-              const updated = code.substring(0, start) + '    ' + code.substring(end);
-              setCode(updated);
-              setTimeout(() => {
-                target.selectionStart = target.selectionEnd = start + 4;
-              }, 0);
-            }
-          }}
+          onChange={setCode}
           rows={11}
-          spellCheck={false}
-          className="w-full bg-slate-900 text-emerald-300 font-mono text-xs sm:text-sm p-3.5 rounded-xl border border-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-y leading-relaxed"
           placeholder="# Write your Python code here..."
+          ariaLabel="Student Portal Python Code Editor"
         />
 
         {/* Action Buttons */}

@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import type { PublicPromoData } from '@/lib/promo';
 import type { LmsCourse } from '@/lib/lmsStore';
+import PythonCodeEditor from '@/components/PythonCodeEditor';
 
 declare global {
   interface Window {
@@ -101,6 +102,7 @@ export default function HomePageClient({
   const [heroOutput, setHeroOutput] = useState(HERO_SNIPPETS[0].output);
   const [heroError, setHeroError] = useState('');
   const [heroRunning, setHeroRunning] = useState(false);
+  const [mouseGlow, setMouseGlow] = useState<{ x: number; y: number }>({ x: 50, y: 40 });
 
   const handleSelectSnippet = (idx: number) => {
     setActiveSnippetIdx(idx);
@@ -360,8 +362,24 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
       {/* ============================================================ */}
       {/* 1. CODECADEMY-STYLE SPLIT HERO WITH INTERACTIVE PYTHON LAB   */}
       {/* ============================================================ */}
-      <section className="relative pt-10 pb-14 sm:pt-16 sm:pb-20 bg-slate-950 text-white border-b border-slate-800">
-        <div className="absolute top-0 right-1/4 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
+      <section
+        onMouseMove={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          const x = Math.round(((e.clientX - rect.left) / rect.width) * 100);
+          const y = Math.round(((e.clientY - rect.top) / rect.height) * 100);
+          setMouseGlow({ x, y });
+        }}
+        className="relative pt-10 pb-14 sm:pt-16 sm:pb-20 bg-slate-950 text-white border-b border-slate-800 overflow-hidden"
+      >
+        {/* Subtle mouse-reactive MiraTymz emerald/gold sprinkle glow */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 transition-opacity duration-500"
+          style={{
+            background: `radial-gradient(600px circle at ${mouseGlow.x}% ${mouseGlow.y}%, rgba(16, 185, 129, 0.14), rgba(234, 179, 8, 0.05) 40%, transparent 70%)`,
+          }}
+        />
+        <div className="absolute top-0 right-1/4 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none animate-pulse" />
         <div className="absolute bottom-0 left-10 w-80 h-80 bg-gold-500/10 rounded-full blur-3xl pointer-events-none" />
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
@@ -435,6 +453,10 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
                   <CheckCircle2 className="w-4 h-4 text-emerald-400" />
                   In-Browser Python IDE
                 </span>
+                <Link href="/quiz" className="flex items-center gap-1.5 text-emerald-300 hover:underline">
+                  <Sparkles className="w-4 h-4 text-gold-400" />
+                  Try Python Poll Quiz &rarr;
+                </Link>
                 <Link href="/status" className="flex items-center gap-1.5 text-gold-400 hover:underline">
                   <ShieldCheck className="w-4 h-4" />
                   Check Admission Status &rarr;
@@ -479,15 +501,13 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
                   </div>
                 </div>
 
-                {/* Editable Code Body */}
+                {/* Editable Colorful Python Code Body */}
                 <div className="p-3 sm:p-4 bg-slate-900">
-                  <textarea
+                  <PythonCodeEditor
                     value={heroCode}
-                    onChange={(e) => setHeroCode(e.target.value)}
-                    spellCheck={false}
+                    onChange={setHeroCode}
                     rows={8}
-                    aria-label="Interactive Python Code Editor"
-                    className="w-full bg-slate-950/70 text-emerald-300 font-mono text-xs sm:text-[13px] leading-relaxed p-3 rounded-xl border border-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-y"
+                    ariaLabel="Interactive Python Code Editor"
                   />
                 </div>
 
