@@ -3,8 +3,9 @@
 import { useState, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { Terminal, ShieldCheck, Mail, Phone, MapPin, MessageCircle, Flame, Clock, Menu, X, FileText } from 'lucide-react';
+import { Terminal, ShieldCheck, Mail, Phone, MapPin, MessageCircle, Flame, Clock, Menu, X, FileText, ChevronDown, Code2 } from 'lucide-react';
 import type { PublicPromoData } from '@/lib/promo';
+import BrandIntroOverlay from './BrandIntroOverlay';
 
 export default function SiteShell({
   children,
@@ -104,7 +105,12 @@ export default function SiteShell({
 
   // If in staff admin portal, render clean isolated layout without student navbar/footer
   if (isAdminRoute) {
-    return <main className="flex-1 bg-slate-900 min-h-screen">{children}</main>;
+    return (
+      <main className="flex-1 bg-slate-100 min-h-screen">
+        <BrandIntroOverlay variant="admin" />
+        {children}
+      </main>
+    );
   }
 
   // WhatsApp DM prefilled URL
@@ -113,6 +119,7 @@ export default function SiteShell({
 
   return (
     <>
+      <BrandIntroOverlay variant="student" />
       {/* Top Notification Bar with Live Urgency Countdown */}
       <div className="bg-gradient-to-r from-brand-950 via-slate-900 to-brand-950 text-brand-300 text-xs py-2 px-3 text-center font-medium border-b border-brand-900/60 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 leading-tight">
         {!timeLeft.isExpired ? (
@@ -179,8 +186,15 @@ export default function SiteShell({
             <Link href="/#pricing" className="hover:text-brand-700 transition">
               Fees &amp; Offers
             </Link>
-            <Link href="/portal" className="hover:text-emerald-700 transition font-bold text-emerald-800">
-              Student Portal
+            <Link
+              href="/portal"
+              className="hover:text-emerald-700 transition font-extrabold text-emerald-800 inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl"
+            >
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600" />
+              </span>
+              <span>Student Portal</span>
             </Link>
             <Link href="/#faq" className="hover:text-brand-700 transition">
               FAQ
@@ -220,11 +234,52 @@ export default function SiteShell({
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={mobileMenuOpen}
-              className="md:hidden p-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-100 transition flex items-center justify-center"
+              className="md:hidden px-2.5 py-2 rounded-xl border border-brand-200 bg-brand-50 text-brand-900 hover:bg-brand-100 transition flex items-center gap-1 text-xs font-extrabold"
             >
-              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              {mobileMenuOpen ? (
+                <X className="w-4 h-4" />
+              ) : (
+                <>
+                  <Menu className="w-4 h-4" />
+                  <span>Menu</span>
+                  <ChevronDown className="w-3.5 h-3.5 text-brand-700 animate-bounce" />
+                </>
+              )}
             </button>
           </div>
+        </div>
+
+        {/* Mobile Quick-Access Strip (Always visible on phones so Portal & Catalog are unmistakable) */}
+        <div className="md:hidden border-t border-slate-100 bg-slate-50/95 px-3 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
+          <Link
+            href="/portal"
+            className="inline-flex items-center gap-1.5 bg-emerald-600 text-white text-[11px] font-black px-3 py-1.5 rounded-full shadow-sm whitespace-nowrap shrink-0"
+          >
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-80" />
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-white" />
+            </span>
+            <Code2 className="w-3 h-3" />
+            <span>Student Portal</span>
+          </Link>
+          <Link
+            href="/courses"
+            className="inline-flex items-center gap-1 bg-white border border-slate-200 text-slate-800 text-[11px] font-bold px-3 py-1.5 rounded-full whitespace-nowrap shrink-0"
+          >
+            <span>Course Catalog</span>
+          </Link>
+          <Link
+            href="/status"
+            className="inline-flex items-center gap-1 bg-white border border-slate-200 text-slate-800 text-[11px] font-bold px-3 py-1.5 rounded-full whitespace-nowrap shrink-0"
+          >
+            <span>Check Status</span>
+          </Link>
+          <Link
+            href="/#curriculum"
+            className="inline-flex items-center gap-1 bg-white border border-slate-200 text-slate-800 text-[11px] font-bold px-3 py-1.5 rounded-full whitespace-nowrap shrink-0"
+          >
+            <span>8-Week Roadmap</span>
+          </Link>
         </div>
 
         {/* Mobile Navigation Drawer */}

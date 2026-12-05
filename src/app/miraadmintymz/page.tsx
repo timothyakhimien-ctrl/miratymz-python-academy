@@ -38,6 +38,10 @@ import {
   GraduationCap,
   ArrowRight,
   ShieldAlert,
+  Menu,
+  X,
+  ChevronDown,
+  Code2,
 } from 'lucide-react';
 import { formatNaira } from '@/lib/utils';
 import AdminLmsPanel from '@/components/AdminLmsPanel';
@@ -68,6 +72,7 @@ export default function AdminPage() {
 
   // Active Tab: 'overview' | 'registrations' | 'schools' | 'lms' | 'settings'
   const [activeTab, setActiveTab] = useState<'overview' | 'registrations' | 'schools' | 'lms' | 'settings'>('registrations');
+  const [adminSidebarOpen, setAdminSidebarOpen] = useState(false);
 
   // Registrations Data State
   const [registrations, setRegistrations] = useState<any[]>([]);
@@ -644,10 +649,18 @@ export default function AdminPage() {
   }
 
   // ================================================================
-  // 2. AUTHENTICATED ADMIN DASHBOARD
+  // 2. AUTHENTICATED ADMIN DASHBOARD (EXECUTIVE SIDEBAR CONSOLE)
   // ================================================================
+  const adminNavItems = [
+    { id: 'overview' as const, label: 'Executive Overview', icon: LayoutDashboard },
+    { id: 'registrations' as const, label: 'Registrations & Receipts', icon: Users, badge: stats.underReview },
+    { id: 'schools' as const, label: `Schools Directory (${schools.length})`, icon: SchoolIcon },
+    { id: 'lms' as const, label: 'Learning Portal & LMS', icon: Code2 },
+    { id: 'settings' as const, label: 'Academy Settings', icon: Settings },
+  ];
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+    <div className="min-h-screen bg-slate-100 flex flex-col lg:flex-row">
       {/* Toast Notification */}
       {toastMsg && (
         <div className="fixed bottom-6 right-6 z-50 bg-brand-900 text-white border border-brand-500/40 text-xs font-bold px-5 py-3 rounded-xl shadow-2xl flex items-center gap-2 animate-bounce">
@@ -656,13 +669,154 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* Dashboard Error Banner */}
-      {dashboardError && (
-        <div className="bg-red-50 border-2 border-red-400 text-red-950 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
-          <div className="flex items-start gap-2.5 text-xs sm:text-sm font-semibold">
-            <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
-            <span>{dashboardError}</span>
+      {/* Mobile Admin Top Bar */}
+      <div className="lg:hidden bg-slate-950 text-white px-4 py-3 flex items-center justify-between border-b border-slate-800 sticky top-0 z-40">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-brand-900 border border-brand-700 text-gold-400 flex items-center justify-center shrink-0">
+            <Shield className="w-4 h-4" />
           </div>
+          <div className="min-w-0">
+            <div className="text-[10px] font-black text-emerald-400 uppercase tracking-wider">Admin Console</div>
+            <div className="text-sm font-extrabold truncate">MiraTymz Control</div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setAdminSidebarOpen((p) => !p)}
+          className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5"
+        >
+          {adminSidebarOpen ? (
+            <X className="w-4 h-4" />
+          ) : (
+            <>
+              <Menu className="w-4 h-4" />
+              <span>Menu</span>
+              <ChevronDown className="w-3.5 h-3.5 text-gold-400 animate-bounce" />
+            </>
+          )}
+        </button>
+      </div>
+
+      {/* Left Executive Sidebar */}
+      <aside
+        className={`${
+          adminSidebarOpen ? 'block' : 'hidden'
+        } lg:flex w-full lg:w-72 bg-slate-950 text-slate-200 shrink-0 border-r border-slate-800 flex-col justify-between`}
+      >
+        <div className="p-5 space-y-6">
+          <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
+                Active Session
+              </span>
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            </div>
+            <div className="font-black text-base text-white">MiraTymz Admin</div>
+            <div className="text-[11px] text-slate-400">Admissions, Schools &amp; LMS Control</div>
+          </div>
+
+          <nav className="space-y-1.5">
+            {adminNavItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveTab(item.id);
+                    setAdminSidebarOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between gap-2 px-4 py-3 rounded-xl text-xs sm:text-sm font-bold transition text-left ${
+                    isActive
+                      ? 'bg-emerald-600 text-white shadow-lg font-extrabold'
+                      : 'text-slate-300 hover:bg-slate-900 hover:text-white'
+                  }`}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {item.badge && item.badge > 0 ? (
+                    <span className="bg-gold-500 text-brand-950 text-[10px] font-black px-2 py-0.5 rounded-full shrink-0">
+                      {item.badge}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="pt-4 border-t border-slate-800 space-y-2">
+            <Link
+              href="/"
+              target="_blank"
+              className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-bold text-slate-300 hover:text-white transition"
+            >
+              <span>View Public Website</span>
+              <ExternalLink className="w-3.5 h-3.5 text-gold-400" />
+            </Link>
+            <Link
+              href="/portal"
+              target="_blank"
+              className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-bold text-slate-300 hover:text-white transition"
+            >
+              <span>Preview Student Portal</span>
+              <ExternalLink className="w-3.5 h-3.5 text-emerald-400" />
+            </Link>
+          </div>
+        </div>
+
+        <div className="p-5 border-t border-slate-800">
+          <button
+            onClick={handleLogout}
+            className="w-full bg-slate-900 hover:bg-red-950/70 border border-slate-800 hover:border-red-800 text-slate-300 hover:text-white text-xs font-bold py-3 rounded-xl transition flex items-center justify-center gap-2"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>Sign Out</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Executive Workspace */}
+      <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6 overflow-x-hidden">
+        {/* Dashboard Error Banner */}
+        {dashboardError && (
+          <div className="bg-red-50 border-2 border-red-400 text-red-950 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+            <div className="flex items-start gap-2.5 text-xs sm:text-sm font-semibold">
+              <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+              <span>{dashboardError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                fetchRegistrations();
+                fetchSchools();
+                fetchSettings();
+              }}
+              className="bg-red-700 hover:bg-red-800 text-white text-xs font-extrabold px-4 py-2 rounded-xl transition shrink-0 self-start sm:self-auto"
+            >
+              Retry Connection
+            </button>
+          </div>
+        )}
+
+        {/* Executive Workspace Header */}
+        <div className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-brand-900 text-gold-400 flex items-center justify-center shrink-0 shadow">
+              <Shield className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="text-lg sm:text-xl font-black text-slate-900">
+                {adminNavItems.find((n) => n.id === activeTab)?.label || 'MiraTymz Administration'}
+              </h1>
+              <p className="text-xs text-slate-500">
+                Real-time two-way sync with Student Registrations, /status, /courses, and /portal.
+              </p>
+            </div>
+          </div>
+
           <button
             type="button"
             onClick={() => {
@@ -670,163 +824,55 @@ export default function AdminPage() {
               fetchSchools();
               fetchSettings();
             }}
-            className="bg-red-700 hover:bg-red-800 text-white text-xs font-extrabold px-4 py-2 rounded-xl transition shrink-0 self-start sm:self-auto"
+            className="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-4 py-2.5 rounded-xl transition inline-flex items-center gap-1.5 self-start sm:self-auto"
           >
-            Retry Connection
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Sync Live Data</span>
           </button>
         </div>
-      )}
 
-      {/* Top Banner */}
-      <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-brand-900 text-brand-400 flex items-center justify-center font-black">
-            <Shield className="w-6 h-6" />
+        {/* Metric Overview Cards */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-sm">
+            <span className="text-[11px] text-slate-400 font-bold uppercase block">Active Students</span>
+            <span className="text-2xl font-black text-slate-900 mt-1 block">{stats.total}</span>
+            <span className="text-[10px] text-slate-500">In database</span>
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-extrabold text-slate-900">
-                MiraTymz Admissions Administration
-              </h1>
-              <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded-full">
-                Active Session
-              </span>
-            </div>
-            <p className="text-xs text-slate-500">
-              Manage student approvals, payment verification, Isheri Pipeline schools, and financial reporting.
-            </p>
+
+          <div className="bg-blue-50 border border-blue-200 p-4 rounded-2xl shadow-sm">
+            <span className="text-[11px] text-blue-800 font-bold uppercase block">Under Review</span>
+            <span className="text-2xl font-black text-blue-900 mt-1 block">{stats.underReview}</span>
+            <span className="text-[10px] text-blue-700 font-semibold">{formatNaira(stats.underReviewPotential)} pending</span>
           </div>
-        </div>
 
-        <div className="flex items-center gap-3 w-full md:w-auto justify-between md:justify-end">
-          <Link
-            href="/"
-            target="_blank"
-            className="text-xs text-slate-600 hover:text-brand-700 font-bold flex items-center gap-1"
-          >
-            <span>View Public Site</span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </Link>
-          <button
-            onClick={handleLogout}
-            className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold px-4 py-2 rounded-xl transition flex items-center gap-1.5"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Sign Out</span>
-          </button>
-        </div>
-      </div>
+          <div className="bg-amber-50 border border-amber-200 p-4 rounded-2xl shadow-sm">
+            <span className="text-[11px] text-amber-800 font-bold uppercase block">Pending Transfer</span>
+            <span className="text-2xl font-black text-amber-900 mt-1 block">{stats.pending}</span>
+            <span className="text-[10px] text-amber-700">Awaiting payment</span>
+          </div>
 
-      {/* Metric Overview Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-sm">
-          <span className="text-xs text-slate-400 font-bold uppercase block">Active Students</span>
-          <span className="text-2xl font-black text-slate-900 mt-1 block">{stats.total}</span>
-          <span className="text-[10px] text-slate-500">In database</span>
-        </div>
+          <div className="bg-emerald-50 border border-emerald-200 p-4 rounded-2xl shadow-sm">
+            <span className="text-[11px] text-emerald-800 font-bold uppercase block">Approved</span>
+            <span className="text-2xl font-black text-emerald-900 mt-1 block">{stats.approved}</span>
+            <span className="text-[10px] text-emerald-700 font-semibold">Portal unlocked</span>
+          </div>
 
-        <div className="bg-blue-50 border border-blue-200 p-4 rounded-2xl shadow-sm">
-          <span className="text-xs text-blue-800 font-bold uppercase block">Under Review</span>
-          <span className="text-2xl font-black text-blue-900 mt-1 block">{stats.underReview}</span>
-          <span className="text-[10px] text-blue-700 font-semibold">{formatNaira(stats.underReviewPotential)} pending</span>
-        </div>
+          <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-sm">
+            <span className="text-[11px] text-slate-500 font-bold uppercase block">Archived / Trash</span>
+            <span className="text-2xl font-black text-slate-600 mt-1 block">{stats.archived}</span>
+            <span className="text-[10px] text-slate-400">Can be restored</span>
+          </div>
 
-        <div className="bg-amber-50 border border-amber-200 p-4 rounded-2xl shadow-sm">
-          <span className="text-xs text-amber-800 font-bold uppercase block">Pending Transfer</span>
-          <span className="text-2xl font-black text-amber-900 mt-1 block">{stats.pending}</span>
-          <span className="text-[10px] text-amber-700">Awaiting payment</span>
-        </div>
-
-        <div className="bg-emerald-50 border border-emerald-200 p-4 rounded-2xl shadow-sm">
-          <span className="text-xs text-emerald-800 font-bold uppercase block">Approved</span>
-          <span className="text-2xl font-black text-emerald-900 mt-1 block">{stats.approved}</span>
-          <span className="text-[10px] text-emerald-700 font-semibold">Verified admissions</span>
-        </div>
-
-        <div className="bg-slate-50 border border-slate-200 p-4 rounded-2xl shadow-sm">
-          <span className="text-xs text-slate-500 font-bold uppercase block">Archived / Trash</span>
-          <span className="text-2xl font-black text-slate-600 mt-1 block">{stats.archived}</span>
-          <span className="text-[10px] text-slate-400">Can be restored</span>
-        </div>
-
-        <div className="bg-brand-950 text-white p-4 rounded-2xl shadow-sm col-span-2 sm:col-span-1">
-          <span className="text-xs text-gold-400 font-bold uppercase block">Verified Revenue</span>
-          <span className="text-lg sm:text-xl font-black text-white mt-1 block">
-            {formatNaira(stats.totalRevenue)}
-          </span>
-          <span className="text-[10px] text-slate-400 block mt-0.5">
-            Expected: {formatNaira(stats.expectedRevenue)}
-          </span>
-        </div>
-      </div>
-
-      {/* Tabs Navigation */}
-      <div className="bg-white border border-slate-200 rounded-2xl px-3 sm:px-5 pt-2.5 shadow-sm flex space-x-4 sm:space-x-6 text-xs sm:text-sm font-bold overflow-x-auto">
-        <button
-          onClick={() => setActiveTab('overview')}
-          className={`pb-3 flex items-center gap-2 transition border-b-2 whitespace-nowrap ${
-            activeTab === 'overview'
-              ? 'border-brand-800 text-brand-900'
-              : 'border-transparent text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <LayoutDashboard className="w-4 h-4" />
-          <span>Overview</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('registrations')}
-          className={`pb-3 flex items-center gap-2 transition border-b-2 whitespace-nowrap ${
-            activeTab === 'registrations'
-              ? 'border-brand-800 text-brand-900'
-              : 'border-transparent text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <Users className="w-4 h-4" />
-          <span>Registrations &amp; Receipts</span>
-          {stats.underReview > 0 && (
-            <span className="bg-blue-600 text-white text-[10px] px-2 py-0.5 rounded-full font-black">
-              {stats.underReview}
+          <div className="bg-brand-950 text-white p-4 rounded-2xl shadow-sm col-span-2 sm:col-span-1">
+            <span className="text-[11px] text-gold-400 font-bold uppercase block">Verified Revenue</span>
+            <span className="text-lg sm:text-xl font-black text-white mt-1 block">
+              {formatNaira(stats.totalRevenue)}
             </span>
-          )}
-        </button>
-
-        <button
-          onClick={() => setActiveTab('schools')}
-          className={`pb-3 flex items-center gap-2 transition border-b-2 whitespace-nowrap ${
-            activeTab === 'schools'
-              ? 'border-brand-800 text-brand-900'
-              : 'border-transparent text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <SchoolIcon className="w-4 h-4" />
-          <span>Schools ({schools.length})</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('lms')}
-          className={`pb-3 flex items-center gap-2 transition border-b-2 whitespace-nowrap ${
-            activeTab === 'lms'
-              ? 'border-brand-800 text-brand-900'
-              : 'border-transparent text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <FileText className="w-4 h-4" />
-          <span>Learning Portal &amp; LMS</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('settings')}
-          className={`pb-3 flex items-center gap-2 transition border-b-2 whitespace-nowrap ${
-            activeTab === 'settings'
-              ? 'border-brand-800 text-brand-900'
-              : 'border-transparent text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <Settings className="w-4 h-4" />
-          <span>Settings</span>
-        </button>
-      </div>
+            <span className="text-[10px] text-slate-400 block mt-0.5">
+              Expected: {formatNaira(stats.expectedRevenue)}
+            </span>
+          </div>
+        </div>
 
       {/* ============================================================ */}
       {/* TAB 1: EXECUTIVE OVERVIEW & CATEGORY BREAKDOWN               */}
@@ -2256,6 +2302,7 @@ export default function AdminPage() {
           </form>
         </div>
       )}
+      </main>
     </div>
   );
 }

@@ -163,6 +163,12 @@ export default function PyodideRunner({
 
     try {
       const py = window.__miratymzPyodide;
+      // Automatically load supported packages like numpy, pandas, scipy, etc. when imported
+      try {
+        await py.loadPackagesFromImports(code);
+      } catch {
+        // Ignore package pre-load warnings; exec will report any genuine ModuleNotFoundError
+      }
       py.globals.set('__student_code__', code);
       const resultJson = await py.runPythonAsync(`
 import sys, io, traceback, json
@@ -339,8 +345,13 @@ json.dumps({"stdout": _stdout.getvalue(), "stderr": _stderr.getvalue() + _err_ms
 
       {/* Console Output */}
       <div className="bg-black/60 border-t border-slate-800 p-3 sm:p-4 space-y-2">
-        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-          Console Output
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Console Output
+          </span>
+          <span className="text-[10px] text-slate-500">
+            Supported modules: <code className="text-emerald-400">random, math, datetime, json, statistics, numpy</code>
+          </span>
         </div>
         {output ? (
           <pre className="font-mono text-xs text-slate-100 whitespace-pre-wrap break-words bg-slate-900/70 p-3 rounded-xl border border-slate-800">

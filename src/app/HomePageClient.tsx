@@ -24,16 +24,25 @@ import {
   BookOpen,
   X,
   Loader2,
+  RotateCcw,
+  AlertCircle,
 } from 'lucide-react';
 import type { PublicPromoData } from '@/lib/promo';
 import type { LmsCourse } from '@/lib/lmsStore';
+
+declare global {
+  interface Window {
+    loadPyodide?: (config?: { indexURL?: string }) => Promise<any>;
+    __miratymzPyodide?: any;
+  }
+}
 
 const HERO_SNIPPETS = [
   {
     id: 'basics',
     filename: 'hello_miratymz.py',
     label: 'Basics',
-    code: `# Week 1: Python Foundations
+    code: `# Try editing this Python code and click Run!
 scholar = "Future Engineer"
 weeks = 8
 skills = ["Logic", "OOP", "APIs", "Automation"]
@@ -50,37 +59,30 @@ Mastering 4 core pillars in 8 weeks:
   4. Automation`,
   },
   {
-    id: 'automation',
-    filename: 'expense_tracker.py',
-    label: 'Automation',
-    code: `# Week 5: File & Data Automation
-expenses = [2500, 1800, 4200, 1500]
-total = sum(expenses)
-average = total / len(expenses)
+    id: 'random',
+    filename: 'random_quiz.py',
+    label: 'Random',
+    code: `import random, math
 
-print(f"Processed {len(expenses)} transactions")
-print(f"Total Spent: NGN {total:,}")
-print(f"Average:     NGN {average:,.0f}")`,
-    output: `Processed 4 transactions
-Total Spent: NGN 10,000
-Average:     NGN 2,500`,
+lucky = random.sample(range(1, 50), 5)
+print("Random Picks:", lucky)
+print("Square root of 144:", math.sqrt(144))`,
+    output: `Random Picks: [12, 34, 7, 41, 19]
+Square root of 144: 12.0`,
   },
   {
-    id: 'api',
-    filename: 'portal_sync.py',
-    label: 'APIs',
-    code: `# Week 7: REST APIs & JSON
-cohort = {
-    "academy": "MiraTymz",
-    "track": "Python Mastery",
-    "in_browser_ide": True,
-}
-print("Status: Connected to FastAPI")
-print(f"Track:  {cohort['track']}")
-print(f"IDE:    {'Pyodide Ready' if cohort['in_browser_ide'] else 'Offline'}")`,
-    output: `Status: Connected to FastAPI
-Track:  Python Mastery
-IDE:    Pyodide Ready`,
+    id: 'numpy',
+    filename: 'numpy_lab.py',
+    label: 'NumPy',
+    code: `import numpy as np
+
+scores = np.array([78, 85, 92, 88, 95])
+print("Scores:", scores)
+print("Average:", np.mean(scores))
+print("Highest:", np.max(scores))`,
+    output: `Scores: [78 85 92 88 95]
+Average: 87.6
+Highest: 95`,
   },
 ];
 
@@ -93,9 +95,87 @@ export default function HomePageClient({
 }) {
   const [showGuideModal, setShowGuideModal] = useState(false);
 
-  // Interactive Hero Code Preview State
+  // Interactive Hero Pyodide IDE State
   const [activeSnippetIdx, setActiveSnippetIdx] = useState(0);
-  const [hasRunSnippet, setHasRunSnippet] = useState(true);
+  const [heroCode, setHeroCode] = useState(HERO_SNIPPETS[0].code);
+  const [heroOutput, setHeroOutput] = useState(HERO_SNIPPETS[0].output);
+  const [heroError, setHeroError] = useState('');
+  const [heroRunning, setHeroRunning] = useState(false);
+
+  const handleSelectSnippet = (idx: number) => {
+    setActiveSnippetIdx(idx);
+    setHeroCode(HERO_SNIPPETS[idx].code);
+    setHeroOutput(HERO_SNIPPETS[idx].output);
+    setHeroError('');
+  };
+
+  const handleResetHeroCode = () => {
+    setHeroCode(HERO_SNIPPETS[activeSnippetIdx].code);
+    setHeroOutput(HERO_SNIPPETS[activeSnippetIdx].output);
+    setHeroError('');
+  };
+
+  const handleRunHeroCode = async () => {
+    setHeroRunning(true);
+    setHeroOutput('');
+    setHeroError('');
+    try {
+      if (!window.__miratymzPyodide) {
+        if (!window.loadPyodide) {
+          await new Promise<void>((resolve, reject) => {
+            const existing = document.getElementById('pyodide-cdn-script');
+            if (existing) {
+              existing.addEventListener('load', () => resolve());
+              existing.addEventListener('error', () => reject(new Error('Failed to load Pyodide')));
+              return;
+            }
+            const script = document.createElement('script');
+            script.id = 'pyodide-cdn-script';
+            script.src = 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js';
+            script.async = true;
+            script.onload = () => resolve();
+            script.onerror = () => reject(new Error('Could not load Python runtime'));
+            document.head.appendChild(script);
+          });
+        }
+        if (window.loadPyodide) {
+          window.__miratymzPyodide = await window.loadPyodide({
+            indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/',
+          });
+        }
+      }
+
+      const py = window.__miratymzPyodide;
+      try {
+        await py.loadPackagesFromImports(heroCode);
+      } catch {
+        // Ignore pre-load error; exec will report genuine import issues
+      }
+      py.globals.set('__hero_code__', heroCode);
+      const resJson = await py.runPythonAsync(`
+import sys, io, traceback, json
+_out = io.StringIO()
+_err = io.StringIO()
+_o, _e = sys.stdout, sys.stderr
+sys.stdout, sys.stderr = _out, _err
+_tb = ""
+try:
+    exec(__hero_code__, {})
+except Exception:
+    _tb = traceback.format_exc()
+finally:
+    sys.stdout, sys.stderr = _o, _e
+json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
+`);
+      const parsed = JSON.parse(resJson);
+      setHeroOutput(parsed.stdout || '');
+      setHeroError(parsed.stderr || '');
+    } catch (err: any) {
+      setHeroError(err.message || 'Could not execute code.');
+    } finally {
+      setHeroRunning(false);
+    }
+  };
 
   // Embedded Course Catalog State
   const [courses, setCourses] = useState<LmsCourse[]>(initialCourses);
@@ -324,10 +404,15 @@ export default function HomePageClient({
 
                 <Link
                   href="/portal"
-                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm px-5 py-3.5 rounded-xl shadow transition flex items-center justify-center gap-2"
+                  className="relative bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm px-5 py-3.5 rounded-xl shadow-lg shadow-emerald-950/40 transition flex items-center justify-center gap-2 ring-2 ring-emerald-400/50"
                 >
+                  <span className="relative flex h-2.5 w-2.5">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-gold-300 opacity-90" />
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-gold-400" />
+                  </span>
                   <Code2 className="w-4 h-4 shrink-0" />
                   <span>Student Portal</span>
+                  <ArrowRight className="w-4 h-4 animate-bounce shrink-0" />
                 </Link>
 
                 <button
@@ -357,7 +442,7 @@ export default function HomePageClient({
               </div>
             </div>
 
-            {/* Right Column: Interactive Python Preview Terminal */}
+            {/* Right Column: Real Editable In-Browser Python IDE */}
             <div className="lg:col-span-6">
               <div className="bg-slate-900 border border-slate-700/80 rounded-3xl shadow-2xl overflow-hidden">
                 {/* Editor Top Bar */}
@@ -371,6 +456,9 @@ export default function HomePageClient({
                     <span className="text-xs font-mono text-slate-400 ml-1">
                       {activeSnippet.filename}
                     </span>
+                    <span className="text-[10px] font-bold bg-emerald-950 text-emerald-400 border border-emerald-700/60 px-2 py-0.5 rounded-full">
+                      Live Python IDE
+                    </span>
                   </div>
 
                   <div className="flex items-center gap-1">
@@ -378,10 +466,7 @@ export default function HomePageClient({
                       <button
                         key={s.id}
                         type="button"
-                        onClick={() => {
-                          setActiveSnippetIdx(idx);
-                          setHasRunSnippet(true);
-                        }}
+                        onClick={() => handleSelectSnippet(idx)}
                         className={`text-[11px] font-bold px-2.5 py-1 rounded-lg transition ${
                           activeSnippetIdx === idx
                             ? 'bg-emerald-600 text-white'
@@ -394,34 +479,71 @@ export default function HomePageClient({
                   </div>
                 </div>
 
-                {/* Code Body */}
-                <div className="p-4 sm:p-5 font-mono text-xs sm:text-[13px] leading-relaxed text-emerald-300 bg-slate-900 overflow-x-auto">
-                  <pre className="whitespace-pre">{activeSnippet.code}</pre>
+                {/* Editable Code Body */}
+                <div className="p-3 sm:p-4 bg-slate-900">
+                  <textarea
+                    value={heroCode}
+                    onChange={(e) => setHeroCode(e.target.value)}
+                    spellCheck={false}
+                    rows={8}
+                    aria-label="Interactive Python Code Editor"
+                    className="w-full bg-slate-950/70 text-emerald-300 font-mono text-xs sm:text-[13px] leading-relaxed p-3 rounded-xl border border-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-y"
+                  />
                 </div>
 
-                {/* Run Bar & Simulated Output */}
+                {/* Run Bar & Live Output */}
                 <div className="bg-black/60 border-t border-slate-800 p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setHasRunSnippet(true)}
-                      className="bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs px-3.5 py-2 rounded-xl transition inline-flex items-center gap-1.5"
-                    >
-                      <Play className="w-3.5 h-3.5" />
-                      <span>Run Preview</span>
-                    </button>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleRunHeroCode}
+                        disabled={heroRunning}
+                        className="bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs px-4 py-2 rounded-xl transition inline-flex items-center gap-1.5 disabled:opacity-50"
+                      >
+                        {heroRunning ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            <span>Running Python...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Play className="w-3.5 h-3.5" />
+                            <span>Run Python</span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleResetHeroCode}
+                        className="bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white font-bold text-xs px-3 py-2 rounded-xl transition inline-flex items-center gap-1.5"
+                        title="Reset code to starter template"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Reset</span>
+                      </button>
+                    </div>
+
                     <Link
                       href="/portal"
                       className="text-[11px] font-bold text-gold-400 hover:text-gold-300 flex items-center gap-1"
                     >
                       <Terminal className="w-3.5 h-3.5" />
-                      <span>Full Pyodide IDE in Portal &rarr;</span>
+                      <span>Save &amp; Submit in Portal &rarr;</span>
                     </Link>
                   </div>
 
-                  {hasRunSnippet && (
+                  {heroOutput && (
                     <pre className="font-mono text-xs text-slate-200 bg-slate-950/90 p-3 rounded-xl border border-slate-800 whitespace-pre-wrap">
-                      {activeSnippet.output}
+                      {heroOutput}
+                    </pre>
+                  )}
+
+                  {heroError && (
+                    <pre className="font-mono text-xs text-red-300 bg-red-950/50 p-3 rounded-xl border border-red-800/60 whitespace-pre-wrap flex items-start gap-2">
+                      <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                      <span>{heroError}</span>
                     </pre>
                   )}
                 </div>
@@ -580,20 +702,20 @@ export default function HomePageClient({
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {/* TRACK 1: UNIVERSITY STUDENTS */}
-            <div className="bg-gradient-to-b from-brand-900/90 to-slate-950 border-2 border-gold-500/80 rounded-3xl p-6 shadow-xl flex flex-col justify-between">
+            <div className="bg-gradient-to-b from-brand-900/90 to-slate-950 border-2 border-gold-500/80 rounded-3xl p-6 sm:p-8 shadow-xl flex flex-col justify-between transition-transform duration-300 hover:-translate-y-1">
               <div>
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <span className="text-[11px] font-black uppercase tracking-wider text-gold-400 bg-gold-500/10 border border-gold-500/30 px-3 py-1 rounded-full">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                  <span className="text-[11px] font-black uppercase tracking-wider text-gold-400 bg-gold-500/10 border border-gold-500/30 px-3 py-1 rounded-full whitespace-nowrap">
                     Track 1 &bull; Undergraduates
                   </span>
                   {!isExpired && (
-                    <span className="text-[10px] font-black uppercase tracking-wider bg-red-600 text-white px-2 py-0.5 rounded-full">
+                    <span className="text-[10px] font-black uppercase tracking-wider bg-red-600 text-white px-2.5 py-1 rounded-full whitespace-nowrap">
                       30% Off
                     </span>
                   )}
                 </div>
 
-                <div className="flex items-center gap-3 mt-1">
+                <div className="flex items-center gap-3.5 mt-1">
                   <div className="w-12 h-12 rounded-2xl bg-gold-500/20 text-gold-400 flex items-center justify-center shrink-0">
                     <GraduationCap className="w-6 h-6" />
                   </div>
@@ -603,7 +725,7 @@ export default function HomePageClient({
                   </div>
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-brand-800">
+                <div className="mt-5 pt-4 border-t border-brand-800">
                   <div className="flex items-baseline gap-2">
                     <span className="text-3xl font-black text-white">
                       ₦{(isExpired ? promo.unibenNormalFee : promo.unibenDiscountFee).toLocaleString()}
@@ -615,12 +737,12 @@ export default function HomePageClient({
                     )}
                     <span className="text-xs text-brand-300 font-bold ml-1">/ 8 Weeks</span>
                   </div>
-                  <p className="text-xs text-slate-300 mt-2 leading-relaxed">
+                  <p className="text-xs text-slate-300 mt-2.5 leading-relaxed">
                     Subsidized rate for university undergraduates across all faculties. Attach your student ID or admission letter to verify.
                   </p>
                 </div>
 
-                <ul className="space-y-2 mt-4 text-xs text-slate-300">
+                <ul className="space-y-2.5 mt-5 text-xs text-slate-300">
                   <li className="flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-gold-400 shrink-0" />
                     <span>Live broadcasting + recorded replays</span>
@@ -636,30 +758,30 @@ export default function HomePageClient({
                 </ul>
               </div>
 
-              <div className="pt-6">
+              <div className="pt-7">
                 <Link
                   href="/register?category=uniben"
-                  className="w-full bg-gold-500 hover:bg-gold-600 text-brand-950 font-black text-xs sm:text-sm text-center py-3.5 rounded-xl shadow-lg transition flex items-center justify-center gap-2"
+                  className="w-full bg-gold-500 hover:bg-gold-400 text-brand-950 font-black text-xs sm:text-sm text-center px-5 py-4 rounded-2xl shadow-lg transition flex items-center justify-center gap-2"
                 >
                   <span>Enroll as University Student</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <ArrowRight className="w-4 h-4 shrink-0" />
                 </Link>
               </div>
             </div>
 
             {/* TRACK 2: SCHOOL STUDENTS */}
-            <div className="bg-gradient-to-b from-emerald-950/90 to-slate-950 border-2 border-emerald-500/80 rounded-3xl p-6 shadow-xl flex flex-col justify-between">
+            <div className="bg-gradient-to-b from-emerald-950/90 to-slate-950 border-2 border-emerald-500/80 rounded-3xl p-6 sm:p-8 shadow-xl flex flex-col justify-between transition-transform duration-300 hover:-translate-y-1">
               <div>
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <span className="text-[11px] font-black uppercase tracking-wider text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-3 py-1 rounded-full">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                  <span className="text-[11px] font-black uppercase tracking-wider text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-3 py-1 rounded-full whitespace-nowrap">
                     Track 2 &bull; Secondary Schools
                   </span>
-                  <span className="text-[10px] font-black uppercase tracking-wider bg-emerald-700 text-white px-2 py-0.5 rounded-full">
+                  <span className="text-[10px] font-black uppercase tracking-wider bg-emerald-700 text-white px-2.5 py-1 rounded-full whitespace-nowrap">
                     Isheri Pipeline
                   </span>
                 </div>
 
-                <div className="flex items-center gap-3 mt-1">
+                <div className="flex items-center gap-3.5 mt-1">
                   <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
                     <SchoolIcon className="w-6 h-6" />
                   </div>
@@ -669,19 +791,19 @@ export default function HomePageClient({
                   </div>
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-slate-800">
-                  <div className="flex items-baseline gap-2">
+                <div className="mt-5 pt-4 border-t border-slate-800">
+                  <div className="flex flex-wrap items-baseline gap-2">
                     <span className="text-2xl font-black text-emerald-400">
                       Access Code Tuition
                     </span>
-                    <span className="text-xs text-emerald-300 font-bold ml-1">/ 8 Weeks</span>
+                    <span className="text-xs text-emerald-300 font-bold">/ 8 Weeks</span>
                   </div>
-                  <p className="text-xs text-slate-300 mt-2 leading-relaxed">
+                  <p className="text-xs text-slate-300 mt-2.5 leading-relaxed">
                     Special subsidized cohort for students of Go-Tegs International School and Isheri Pipeline partner schools (JSS 1 – SS 3).
                   </p>
                 </div>
 
-                <ul className="space-y-2 mt-4 text-xs text-slate-300">
+                <ul className="space-y-2.5 mt-5 text-xs text-slate-300">
                   <li className="flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                     <span>Dedicated Go-Tegs payment arrangement</span>
@@ -697,32 +819,32 @@ export default function HomePageClient({
                 </ul>
               </div>
 
-              <div className="pt-6">
+              <div className="pt-7">
                 <Link
                   href="/register?category=school"
-                  className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs sm:text-sm text-center py-3.5 rounded-xl shadow-lg transition flex items-center justify-center gap-2"
+                  className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs sm:text-sm text-center px-5 py-4 rounded-2xl shadow-lg transition flex items-center justify-center gap-2"
                 >
                   <span>Enroll as School Student</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <ArrowRight className="w-4 h-4 shrink-0" />
                 </Link>
               </div>
             </div>
 
             {/* TRACK 3: GENERAL PUBLIC */}
-            <div className="bg-gradient-to-b from-slate-900/90 to-slate-950 border-2 border-slate-700 rounded-3xl p-6 shadow-xl flex flex-col justify-between">
+            <div className="bg-gradient-to-b from-slate-900/90 to-slate-950 border-2 border-slate-700 rounded-3xl p-6 sm:p-8 shadow-xl flex flex-col justify-between transition-transform duration-300 hover:-translate-y-1">
               <div>
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <span className="text-[11px] font-black uppercase tracking-wider text-slate-300 bg-slate-800 border border-slate-700 px-3 py-1 rounded-full">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                  <span className="text-[11px] font-black uppercase tracking-wider text-slate-300 bg-slate-800 border border-slate-700 px-3 py-1 rounded-full whitespace-nowrap">
                     Track 3 &bull; Open Enrollment
                   </span>
                   {!isExpired && (
-                    <span className="text-[10px] font-black uppercase tracking-wider bg-brand-800 text-brand-200 px-2 py-0.5 rounded-full">
+                    <span className="text-[10px] font-black uppercase tracking-wider bg-brand-800 text-brand-200 px-2.5 py-1 rounded-full whitespace-nowrap">
                       Promo Active
                     </span>
                   )}
                 </div>
 
-                <div className="flex items-center gap-3 mt-1">
+                <div className="flex items-center gap-3.5 mt-1">
                   <div className="w-12 h-12 rounded-2xl bg-slate-800 text-slate-300 flex items-center justify-center shrink-0">
                     <User className="w-6 h-6" />
                   </div>
@@ -732,7 +854,7 @@ export default function HomePageClient({
                   </div>
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-slate-800">
+                <div className="mt-5 pt-4 border-t border-slate-800">
                   <div className="flex items-baseline gap-2">
                     <span className="text-3xl font-black text-white">
                       ₦{(isExpired ? promo.generalNormalFee : promo.generalDiscountFee).toLocaleString()}
@@ -744,12 +866,12 @@ export default function HomePageClient({
                     )}
                     <span className="text-xs text-slate-400 font-bold ml-1">/ 8 Weeks</span>
                   </div>
-                  <p className="text-xs text-slate-300 mt-2 leading-relaxed">
+                  <p className="text-xs text-slate-300 mt-2.5 leading-relaxed">
                     Open to working professionals, graduates, and tech aspirants worldwide. No university or school affiliation required.
                   </p>
                 </div>
 
-                <ul className="space-y-2 mt-4 text-xs text-slate-300">
+                <ul className="space-y-2.5 mt-5 text-xs text-slate-300">
                   <li className="flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-brand-400 shrink-0" />
                     <span>Full live class recordings &amp; study guide</span>
@@ -765,13 +887,13 @@ export default function HomePageClient({
                 </ul>
               </div>
 
-              <div className="pt-6">
+              <div className="pt-7">
                 <Link
                   href="/register?category=general"
-                  className="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold text-xs sm:text-sm text-center py-3.5 rounded-xl transition flex items-center justify-center gap-2"
+                  className="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold text-xs sm:text-sm text-center px-5 py-4 rounded-2xl transition flex items-center justify-center gap-2"
                 >
                   <span>Enroll as General Student</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <ArrowRight className="w-4 h-4 shrink-0" />
                 </Link>
               </div>
             </div>
