@@ -41,7 +41,7 @@ interface QuizQuestion {
 const SECONDS_PER_QUESTION = 30;
 
 // Highlight Python syntax tokens & multi-line code blocks in crisp monospace code fonts
-function renderQuizTextWithCode(text: string, isOption = false) {
+function renderQuizTextWithCode(text: string) {
   if (!text) return null;
 
   // Multi-line code block inside question
@@ -64,22 +64,6 @@ function renderQuizTextWithCode(text: string, isOption = false) {
       <pre className="font-mono text-xs sm:text-sm bg-slate-950 text-emerald-300 border border-slate-800 rounded-2xl p-4 overflow-x-auto leading-relaxed shadow-inner">
         <code>{text}</code>
       </pre>
-    );
-  }
-
-  // If an answer option is purely code / Python literal / expression, render in code font
-  if (
-    isOption &&
-    (/^[\[\(\{].*[\]\)\}]$/.test(text.trim()) ||
-      /^['"].*['"]$/.test(text.trim()) ||
-      /^(True|False|None|\d+(\.\d+)?)$/.test(text.trim()) ||
-      /[_=\(\)\[\]\{\}\*\/%<>]/.test(text) ||
-      /\b(def|class|print|len|range|return|import|lambda|for|while|if|elif|else)\b/.test(text))
-  ) {
-    return (
-      <code className="font-mono text-xs sm:text-sm font-bold tracking-tight">
-        {text.replace(/^`|`$/g, '')}
-      </code>
     );
   }
 
@@ -891,7 +875,7 @@ export default function PythonQuizPage() {
                         >
                           {String.fromCharCode(65 + oIdx)}
                         </span>
-                        <span className="break-words">{renderQuizTextWithCode(opt, true)}</span>
+                        <span className="break-words">{opt}</span>
                       </div>
 
                       {isCurrentDone && isThisCorrect && (
