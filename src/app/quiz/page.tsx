@@ -21,8 +21,12 @@ import {
   VolumeX,
   Zap,
   Clock,
+  Play,
+  Flame,
+  Music,
 } from 'lucide-react';
 import ChristmasSnow, { isChristmasPeriod } from '@/components/ChristmasSnow';
+import ConfettiCelebration from '@/components/ConfettiCelebration';
 
 interface QuizQuestion {
   id: number;
@@ -39,36 +43,138 @@ const SECONDS_PER_QUESTION = 30;
 export default function PythonQuizPage() {
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [loading, setLoading] = useState(true);
-  const [showOpeningCurtain, setShowOpeningCurtain] = useState(true);
+  const [quizStarted, setQuizStarted] = useState(false);
   const [currentIdx, setCurrentIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [timedOutIds, setTimedOutIds] = useState<Record<number, boolean>>({});
   const [questionTimers, setQuestionTimers] = useState<Record<number, number>>({});
   const [quizCompleted, setQuizCompleted] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [streak, setStreak] = useState(0);
 
   const [snowBurst, setSnowBurst] = useState<{ x: number; y: number; id: number } | null>(null);
   const [copiedChallenge, setCopiedChallenge] = useState(false);
   const [copiedScore, setCopiedScore] = useState(false);
 
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const bgMusicTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const customBgAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  const getAudioCtx = useCallback(() => {
+    if (typeof window === 'undefined') return null;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!audioCtxRef.current) {
+      audioCtxRef.current = new AudioCtx();
+    }
+    if (audioCtxRef.current.state === 'suspended') {
+      audioCtxRef.current.resume().catch(() => {});
+    }
+    return audioCtxRef.current;
+  }, []);
+
+  const stopBackgroundMusic = useCallback(() => {
+    if (bgMusicTimerRef.current) {
+      clearInterval(bgMusicTimerRef.current);
+      bgMusicTimerRef.current = null;
+    }
+    if (customBgAudioRef.current) {
+      customBgAudioRef.current.pause();
+      customBgAudioRef.current.currentTime = 0;
+    }
+  }, []);
+
+  const stopVoiceover = useCallback(() => {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {}
+    }
+  }, []);
+
+  // Strategic upbeat quiz-show background music loop (uses custom /audio/quiz-bg.mp3 if present, else Web Audio groove)
+  const startBackgroundMusic = useCallback(async () => {
+    if (!soundEnabled || typeof window === 'undefined') return;
+    stopBackgroundMusic();
+
+    // Check if a custom uploaded MP3 exists at /audio/quiz-bg.mp3
+    try {
+      const headRes = await fetch('/audio/quiz-bg.mp3', { method: 'HEAD' });
+      if (headRes.ok) {
+        const audio = new Audio('/audio/quiz-bg.mp3');
+        audio.loop = true;
+        audio.volume = 0.28;
+        customBgAudioRef.current = audio;
+        await audio.play();
+        return;
+      }
+    } catch {
+      // Fall back to built-in strategic quiz-show groove
+    }
+
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+
+    // 16-step strategic quiz groove (116 BPM -> 130ms per 16th-note step)
+    const bassPattern = [146.83, 0, 146.83, 0, 174.61, 0, 196.0, 0, 146.83, 0, 146.83, 0, 220.0, 0, 196.0, 0];
+    const arpPattern = [293.66, 349.23, 440.0, 523.25, 440.0, 349.23, 392.0, 440.0];
+    let step = 0;
+
+    bgMusicTimerRef.current = setInterval(() => {
+      if (!audioCtxRef.current) return;
+      const now = ctx.currentTime;
+
+      const bassFreq = bassPattern[step % bassPattern.length];
+      if (bassFreq > 0) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(bassFreq, now);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(0.032, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.18);
+      }
+
+      if (step % 2 === 0) {
+        const arpFreq = arpPattern[(step / 2) % arpPattern.length];
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(arpFreq, now);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(0.018, now + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.16);
+      }
+
+      step += 1;
+    }, 155);
+  }, [soundEnabled, getAudioCtx, stopBackgroundMusic]);
 
   const playSound = useCallback(
     (type: 'welcome' | 'tick' | 'correct' | 'wrong' | 'complete') => {
       if (!soundEnabled || typeof window === 'undefined') return;
       try {
-        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        if (!AudioCtx) return;
-        if (!audioCtxRef.current) {
-          audioCtxRef.current = new AudioCtx();
-        }
-        const ctx = audioCtxRef.current;
-        if (ctx.state === 'suspended') {
-          ctx.resume().catch(() => {});
-        }
+        const ctx = getAudioCtx();
+        if (!ctx) return;
 
         const now = ctx.currentTime;
-        const playNote = (freq: number, start: number, duration: number, wave: OscillatorType = 'sine', vol = 0.08) => {
+        const playNote = (
+          freq: number,
+          start: number,
+          duration: number,
+          wave: OscillatorType = 'sine',
+          vol = 0.08
+        ) => {
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
           osc.type = wave;
@@ -83,11 +189,11 @@ export default function PythonQuizPage() {
         };
 
         if (type === 'welcome') {
-          playNote(523.25, 0, 0.14, 'triangle', 0.07);
-          playNote(659.25, 0.1, 0.14, 'triangle', 0.07);
-          playNote(783.99, 0.2, 0.24, 'triangle', 0.08);
+          playNote(523.25, 0, 0.14, 'triangle', 0.08);
+          playNote(659.25, 0.1, 0.14, 'triangle', 0.08);
+          playNote(783.99, 0.2, 0.24, 'triangle', 0.09);
         } else if (type === 'tick') {
-          playNote(880, 0, 0.09, 'sine', 0.06);
+          playNote(880, 0, 0.09, 'sine', 0.07);
         } else if (type === 'correct') {
           playNote(587.33, 0, 0.12, 'triangle', 0.09);
           playNote(880, 0.09, 0.22, 'triangle', 0.09);
@@ -95,17 +201,63 @@ export default function PythonQuizPage() {
           playNote(260, 0, 0.16, 'sawtooth', 0.04);
           playNote(210, 0.12, 0.2, 'sawtooth', 0.04);
         } else if (type === 'complete') {
-          playNote(523.25, 0, 0.14, 'triangle', 0.08);
-          playNote(659.25, 0.11, 0.14, 'triangle', 0.08);
-          playNote(783.99, 0.22, 0.14, 'triangle', 0.08);
-          playNote(1046.5, 0.33, 0.35, 'triangle', 0.1);
+          playNote(523.25, 0, 0.14, 'triangle', 0.09);
+          playNote(659.25, 0.11, 0.14, 'triangle', 0.09);
+          playNote(783.99, 0.22, 0.14, 'triangle', 0.09);
+          playNote(1046.5, 0.33, 0.38, 'triangle', 0.11);
         }
       } catch {
-        // Ignore audio context errors if blocked by browser autoplay policy
+        // Ignore audio context errors
       }
+    },
+    [soundEnabled, getAudioCtx]
+  );
+
+  const speakCongratsVoiceover = useCallback(
+    (pct: number, answeredAny: boolean) => {
+      if (!soundEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        let message =
+          'Great job stepping up to the MiraTymz Python Challenge! Every expert started at step one. Keep practicing and join our 8-week mastery cohort!';
+        if (answeredAny && pct >= 75) {
+          message =
+            'Congratulations! Outstanding performance on the MiraTymz Python Challenge! You have sharp coding instincts. Keep building!';
+        } else if (answeredAny && pct >= 40) {
+          message =
+            'Well done! You completed the MiraTymz Python Challenge! Every line of code brings you closer to Python mastery!';
+        }
+        const utterance = new SpeechSynthesisUtterance(message);
+        utterance.rate = 1.02;
+        utterance.pitch = 1.05;
+        utterance.volume = 0.9;
+        setTimeout(() => {
+          try {
+            window.speechSynthesis.speak(utterance);
+          } catch {}
+        }, 480);
+      } catch {}
     },
     [soundEnabled]
   );
+
+  // Manage background music lifecycle
+  useEffect(() => {
+    if (quizStarted && !quizCompleted && soundEnabled && !loading && questions.length > 0) {
+      startBackgroundMusic();
+    } else {
+      stopBackgroundMusic();
+    }
+    return () => stopBackgroundMusic();
+  }, [quizStarted, quizCompleted, soundEnabled, loading, questions.length, startBackgroundMusic, stopBackgroundMusic]);
+
+  // Cleanup all audio on unmount
+  useEffect(() => {
+    return () => {
+      stopBackgroundMusic();
+      stopVoiceover();
+    };
+  }, [stopBackgroundMusic, stopVoiceover]);
 
   useEffect(() => {
     async function loadQuiz() {
@@ -124,14 +276,6 @@ export default function PythonQuizPage() {
     loadQuiz();
   }, []);
 
-  // Strategic smooth opening animation curtain when entering /quiz
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setShowOpeningCurtain(false);
-    }, 1150);
-    return () => clearTimeout(timer);
-  }, []);
-
   const currentQuestion = questions[currentIdx] || null;
   const isCurrentAnswered = currentQuestion ? answers[currentQuestion.id] !== undefined : false;
   const isCurrentTimedOut = currentQuestion ? Boolean(timedOutIds[currentQuestion.id]) : false;
@@ -144,9 +288,9 @@ export default function PythonQuizPage() {
 
   const isUrgent = !isCurrentDone && timeLeft <= 5 && timeLeft > 0;
 
-  // Per-question persistent countdown timer (never resets on Next/Previous)
+  // Per-question persistent countdown timer (only runs after clicking Start)
   useEffect(() => {
-    if (loading || showOpeningCurtain || quizCompleted || !currentQuestion || isCurrentDone) return;
+    if (loading || !quizStarted || quizCompleted || !currentQuestion || isCurrentDone) return;
 
     const qId = currentQuestion.id;
     const timer = setInterval(() => {
@@ -154,6 +298,7 @@ export default function PythonQuizPage() {
         const currentRemaining = prev[qId] ?? SECONDS_PER_QUESTION;
         if (currentRemaining <= 1) {
           setTimedOutIds((old) => ({ ...old, [qId]: true }));
+          setStreak(0);
           playSound('wrong');
           return { ...prev, [qId]: 0 };
         }
@@ -166,7 +311,7 @@ export default function PythonQuizPage() {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [loading, showOpeningCurtain, quizCompleted, currentQuestion?.id, isCurrentDone, playSound]);
+  }, [loading, quizStarted, quizCompleted, currentQuestion?.id, isCurrentDone, playSound]);
 
   const totalPossiblePoints = questions.reduce((sum, q) => sum + (q.points || 10), 0);
   const earnedPoints = questions.reduce((sum, q) => {
@@ -177,13 +322,45 @@ export default function PythonQuizPage() {
     return sum;
   }, 0);
   const correctCount = questions.filter((q) => answers[q.id] === q.correct_index).length;
+  const answeredCount = Object.keys(answers).length;
   const scorePercent = totalPossiblePoints > 0 ? Math.round((earnedPoints / totalPossiblePoints) * 100) : 0;
 
   const getRankBadge = () => {
-    if (scorePercent >= 90) return { title: 'Python Legend', color: 'text-gold-400', msg: 'Outstanding mastery! You crushed almost every challenge.' };
-    if (scorePercent >= 70) return { title: 'Python Scholar', color: 'text-emerald-400', msg: 'Impressive logic! You are ready to build real automation & APIs.' };
-    if (scorePercent >= 50) return { title: 'Rising Coder', color: 'text-sky-400', msg: 'Solid start! Guided video lessons will sharpen your fundamentals fast.' };
-    return { title: 'Future Engineer', color: 'text-amber-300', msg: 'Great effort! Our beginner-friendly 8-week roadmap will take you from zero to confident.' };
+    if (scorePercent >= 90) {
+      return {
+        title: 'Python Legend',
+        headline: 'Outstanding Mastery!',
+        color: 'text-gold-400',
+        msg: 'Incredible instincts! You crushed almost every challenge on the board.',
+      };
+    }
+    if (scorePercent >= 70) {
+      return {
+        title: 'Python Scholar',
+        headline: 'Impressive Logic!',
+        color: 'text-emerald-400',
+        msg: 'Strong coding foundation! You are ready to build real automation and APIs.',
+      };
+    }
+    if (scorePercent >= 40) {
+      return {
+        title: 'Rising Coder',
+        headline: 'Solid Momentum!',
+        color: 'text-sky-400',
+        msg: 'Nice effort! Guided video lessons and hands-on practice will sharpen your speed fast.',
+      };
+    }
+    return {
+      title: 'Brave Challenger',
+      headline: 'Great First Step!',
+      color: 'text-amber-300',
+      msg: 'You showed up and tested yourself—every top engineer started right here! Our beginner-friendly 8-week roadmap will guide you step by step.',
+    };
+  };
+
+  const handleStartQuiz = () => {
+    setQuizStarted(true);
+    playSound('welcome');
   };
 
   const handleSelectOption = (questionId: number, optionIndex: number) => {
@@ -191,28 +368,45 @@ export default function PythonQuizPage() {
     setAnswers((prev) => ({ ...prev, [questionId]: optionIndex }));
     const q = questions.find((item) => item.id === questionId);
     if (q && optionIndex === q.correct_index) {
+      setStreak((s) => s + 1);
       playSound('correct');
     } else {
+      setStreak(0);
       playSound('wrong');
     }
   };
 
   const handleFinishQuiz = () => {
+    stopBackgroundMusic();
     setQuizCompleted(true);
     playSound('complete');
+    speakCongratsVoiceover(scorePercent, answeredCount > 0);
     if (typeof window !== 'undefined') {
       setSnowBurst({ x: window.innerWidth / 2, y: 180, id: Date.now() });
     }
   };
 
   const handleResetQuiz = () => {
+    stopVoiceover();
     setAnswers({});
     setTimedOutIds({});
     setQuestionTimers({});
     setCurrentIdx(0);
+    setStreak(0);
     setQuizCompleted(false);
+    setQuizStarted(true);
     setCopiedScore(false);
     playSound('welcome');
+  };
+
+  const handleToggleSound = () => {
+    setSoundEnabled((prev) => {
+      if (prev) {
+        stopBackgroundMusic();
+        stopVoiceover();
+      }
+      return !prev;
+    });
   };
 
   const handleShareChallenge = async () => {
@@ -252,36 +446,11 @@ export default function PythonQuizPage() {
   const rank = getRankBadge();
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-20 relative">
-      {/* Strategic Quiz Opening Curtain Animation */}
-      {showOpeningCurtain && (
-        <div
-          onClick={() => {
-            setShowOpeningCurtain(false);
-            playSound('welcome');
-          }}
-          className="fixed inset-0 z-[9990] bg-gradient-to-br from-brand-950 via-slate-950 to-emerald-950 flex flex-col items-center justify-center text-white px-6 text-center cursor-pointer animate-in fade-in duration-300"
-        >
-          <div className="relative mb-5">
-            <div className="absolute -inset-4 rounded-full bg-emerald-500/20 blur-xl animate-ping" />
-            <div className="relative w-20 h-20 rounded-3xl bg-gradient-to-br from-emerald-500 to-brand-700 border-2 border-gold-400/70 flex items-center justify-center shadow-2xl animate-bounce">
-              <Zap className="w-10 h-10 text-gold-300" />
-            </div>
-          </div>
-          <span className="text-[11px] font-black uppercase tracking-[0.28em] text-emerald-400 mb-2">
-            MiraTymz Programming Academy
-          </span>
-          <h2 className="text-2xl sm:text-4xl font-black tracking-tight mb-3">
-            Python Challenge Arena
-          </h2>
-          <div className="w-48 h-1.5 bg-white/10 rounded-full overflow-hidden">
-            <div className="h-full bg-gradient-to-r from-gold-400 via-emerald-400 to-sky-400 animate-pulse w-full" />
-          </div>
-          <p className="text-xs text-slate-400 mt-3">Tap anywhere to start with sound</p>
-        </div>
-      )}
+    <div className="min-h-screen bg-slate-50 pb-20 relative overflow-x-hidden">
+      {/* Falling 3D Paper Confetti Celebration Background on Quiz Completion */}
+      {quizCompleted && <ConfettiCelebration />}
 
-      {/* Header Banner with Seasonal Snowflakes & Interactive Fireworks */}
+      {/* Header Banner with Seasonal Snowflakes, Fireworks & Fan-Bounce Headline */}
       <section
         onClick={(e) => {
           if (isChristmasPeriod()) {
@@ -297,9 +466,11 @@ export default function PythonQuizPage() {
             <span>MIRATYMZ TIMED PYTHON CHALLENGE</span>
           </div>
 
-          <h1 className="text-2xl sm:text-4xl font-black tracking-tight">
-            Test Your Python Instincts
-          </h1>
+          <div>
+            <h1 className="animate-instinct-fan text-2xl sm:text-4xl font-black tracking-tight text-white drop-shadow">
+              Test Your Python Instincts
+            </h1>
+          </div>
 
           {isChristmasPeriod() && (
             <p className="text-[11px] text-emerald-300/90 font-semibold">
@@ -307,31 +478,44 @@ export default function PythonQuizPage() {
             </p>
           )}
 
-          {/* Compact Scoreboard, Sound Toggle & Share Challenge */}
+          {/* Compact Scoreboard, Streak, Sound Toggle & Share Challenge */}
           <div
             onClick={(e) => e.stopPropagation()}
             className="bg-white/10 backdrop-blur border border-white/15 rounded-2xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3"
           >
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-gold-500 text-brand-950 flex items-center justify-center font-black shrink-0 shadow">
-                <Trophy className="w-5 h-5" />
-              </div>
-              <div className="text-left">
-                <div className="text-[11px] text-slate-300 font-semibold">Live Points</div>
-                <div className="text-sm font-black text-white">
-                  {earnedPoints} / {totalPossiblePoints} pts
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-gold-500 text-brand-950 flex items-center justify-center font-black shrink-0 shadow">
+                  <Trophy className="w-5 h-5" />
+                </div>
+                <div className="text-left">
+                  <div className="text-[11px] text-slate-300 font-semibold">Live Points</div>
+                  <div className="text-sm font-black text-white">
+                    {earnedPoints} / {totalPossiblePoints} pts
+                  </div>
                 </div>
               </div>
+
+              {streak >= 2 && (
+                <span className="inline-flex items-center gap-1 bg-amber-500/20 border border-amber-400/50 text-gold-300 text-xs font-black px-2.5 py-1 rounded-full animate-pulse">
+                  <Flame className="w-3.5 h-3.5 text-amber-400" />
+                  <span>{streak}x Streak!</span>
+                </span>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => setSoundEnabled((s) => !s)}
-                title={soundEnabled ? 'Mute quiz sounds' : 'Enable quiz sounds'}
+                onClick={handleToggleSound}
+                title={soundEnabled ? 'Mute quiz music & sound effects' : 'Enable quiz music & sound effects'}
                 className="bg-white/15 hover:bg-white/25 text-white text-xs font-bold px-2.5 py-2 rounded-xl transition inline-flex items-center gap-1.5"
               >
-                {soundEnabled ? <Volume2 className="w-3.5 h-3.5 text-emerald-300" /> : <VolumeX className="w-3.5 h-3.5 text-slate-400" />}
+                {soundEnabled ? (
+                  <Volume2 className="w-3.5 h-3.5 text-emerald-300" />
+                ) : (
+                  <VolumeX className="w-3.5 h-3.5 text-slate-400" />
+                )}
                 <span className="hidden sm:inline">{soundEnabled ? 'Sound On' : 'Muted'}</span>
               </button>
               <button
@@ -339,24 +523,30 @@ export default function PythonQuizPage() {
                 onClick={handleShareChallenge}
                 className="bg-white/15 hover:bg-white/20 text-white text-xs font-bold px-3 py-2 rounded-xl transition inline-flex items-center gap-1.5"
               >
-                {copiedChallenge ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Share2 className="w-3.5 h-3.5" />}
+                {copiedChallenge ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                ) : (
+                  <Share2 className="w-3.5 h-3.5" />
+                )}
                 <span>{copiedChallenge ? 'Link Copied!' : 'Share Challenge'}</span>
               </button>
-              <button
-                type="button"
-                onClick={handleResetQuiz}
-                className="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-3 py-2 rounded-xl transition inline-flex items-center gap-1.5"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Restart</span>
-              </button>
+              {quizStarted && (
+                <button
+                  type="button"
+                  onClick={handleResetQuiz}
+                  className="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-3 py-2 rounded-xl transition inline-flex items-center gap-1.5"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Restart</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
       </section>
 
-      {/* Main Single-Card Timed Quiz Player OR Congratulatory Summary */}
-      <section className="max-w-2xl mx-auto px-4 sm:px-6 py-8">
+      {/* Main Quiz Arena: Loading -> Start Lobby -> Question Card -> Confetti Finale */}
+      <section className="relative z-30 max-w-2xl mx-auto px-4 sm:px-6 py-8">
         {loading ? (
           <div className="flex flex-col items-center justify-center py-20 text-slate-500 gap-2">
             <Loader2 className="w-7 h-7 animate-spin text-brand-700" />
@@ -366,22 +556,78 @@ export default function PythonQuizPage() {
           <div className="bg-white border border-slate-200 rounded-3xl p-10 text-center text-sm text-slate-500">
             No quiz questions available right now.
           </div>
+        ) : !quizStarted ? (
+          /* DEDICATED START LOBBY CARD */
+          <div className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-300">
+            <div className="bg-gradient-to-r from-brand-950 via-slate-900 to-emerald-950 p-6 sm:p-8 text-white text-center space-y-3">
+              <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-400 to-brand-600 text-brand-950 flex items-center justify-center mx-auto shadow-lg animate-bounce">
+                <Zap className="w-9 h-9" />
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-black tracking-tight">
+                Ready to Play?
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-300 max-w-md mx-auto leading-relaxed">
+                Test your Python instincts across <strong>{questions.length}</strong> timed questions. Beat the clock, build a streak, and share your score!
+              </p>
+            </div>
+
+            <div className="p-6 sm:p-8 space-y-6">
+              <div className="grid grid-cols-3 gap-3 text-center">
+                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3">
+                  <span className="text-[11px] font-bold text-slate-500 block">Questions</span>
+                  <strong className="text-lg font-black text-brand-900">{questions.length}</strong>
+                </div>
+                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3">
+                  <span className="text-[11px] font-bold text-slate-500 block">Timer / Q</span>
+                  <strong className="text-lg font-black text-emerald-700">{SECONDS_PER_QUESTION}s</strong>
+                </div>
+                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3">
+                  <span className="text-[11px] font-bold text-slate-500 block">Max Points</span>
+                  <strong className="text-lg font-black text-amber-600">{totalPossiblePoints}</strong>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-center gap-2 text-xs text-slate-600 bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-2.5">
+                <Music className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>
+                  Includes upbeat quiz background music, countdown ticks, and a congratulatory voiceover!
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleStartQuiz}
+                className="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-600 via-brand-700 to-emerald-600 hover:brightness-110 text-white font-black text-base sm:text-lg shadow-xl hover:shadow-emerald-500/30 transition-all flex items-center justify-center gap-2.5 animate-pulse"
+              >
+                <Play className="w-5 h-5 fill-current" />
+                <span>Start Python Challenge</span>
+              </button>
+            </div>
+          </div>
         ) : quizCompleted ? (
-          /* PRO CONGRATULATORY SCORE & SHAREABLE CERTIFICATE CARD (Closing Finale) */
-          <div className="bg-gradient-to-br from-brand-950 via-slate-900 to-emerald-950 text-white rounded-3xl p-6 sm:p-8 shadow-2xl border-2 border-gold-500/50 text-center space-y-5 animate-in fade-in zoom-in-95 duration-500">
+          /* ENCOURAGING CONGRATULATORY FINALE & PAPER CONFETTI CARD */
+          <div className="bg-gradient-to-br from-brand-950 via-slate-900 to-emerald-950 text-white rounded-3xl p-6 sm:p-8 shadow-2xl border-2 border-gold-500/60 text-center space-y-5 animate-in fade-in zoom-in-95 duration-500">
             <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-gold-400 to-amber-500 text-brand-950 flex items-center justify-center mx-auto shadow-lg animate-bounce">
               <Award className="w-9 h-9" />
             </div>
 
             <div className="space-y-1.5">
               <span className={`text-xs font-black uppercase tracking-widest ${rank.color}`}>
-                Congratulations &bull; {rank.title}
+                {rank.headline} &bull; {rank.title}
               </span>
               <h2 className="text-3xl sm:text-4xl font-black text-white">
                 {earnedPoints} / {totalPossiblePoints} Points ({scorePercent}%)
               </h2>
               <p className="text-xs sm:text-sm text-slate-300 max-w-md mx-auto leading-relaxed">
-                You answered <strong>{correctCount} of {questions.length}</strong> questions correctly. {rank.msg}
+                {answeredCount === 0 ? (
+                  <>
+                    You stepped into the arena! {rank.msg}
+                  </>
+                ) : (
+                  <>
+                    You answered <strong>{correctCount} of {questions.length}</strong> questions correctly. {rank.msg}
+                  </>
+                )}
               </p>
             </div>
 
@@ -389,7 +635,9 @@ export default function PythonQuizPage() {
             <div className="grid grid-cols-3 gap-2.5 bg-white/5 border border-white/10 rounded-2xl p-4 text-xs">
               <div>
                 <span className="text-slate-400 block">Correct</span>
-                <strong className="text-base font-black text-emerald-400">{correctCount}/{questions.length}</strong>
+                <strong className="text-base font-black text-emerald-400">
+                  {correctCount}/{questions.length}
+                </strong>
               </div>
               <div>
                 <span className="text-slate-400 block">Accuracy</span>
@@ -496,22 +744,20 @@ export default function PythonQuizPage() {
                 </div>
               </div>
 
-              {/* Dual Progress Bar: Question Progress + Live Countdown Bar */}
-              <div className="space-y-1.5">
-                <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full transition-all duration-500 ${
-                      isUrgent
-                        ? 'bg-red-500'
-                        : timeLeft <= 10
-                        ? 'bg-amber-400'
-                        : 'bg-gradient-to-r from-sky-400 via-emerald-400 to-gold-400'
-                    }`}
-                    style={{
-                      width: isCurrentDone ? '100%' : `${(timeLeft / SECONDS_PER_QUESTION) * 100}%`,
-                    }}
-                  />
-                </div>
+              {/* Live Countdown Bar */}
+              <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+                <div
+                  className={`h-full transition-all duration-500 ${
+                    isUrgent
+                      ? 'bg-red-500'
+                      : timeLeft <= 10
+                      ? 'bg-amber-400'
+                      : 'bg-gradient-to-r from-sky-400 via-emerald-400 to-gold-400'
+                  }`}
+                  style={{
+                    width: isCurrentDone ? '100%' : `${(timeLeft / SECONDS_PER_QUESTION) * 100}%`,
+                  }}
+                />
               </div>
             </div>
 
