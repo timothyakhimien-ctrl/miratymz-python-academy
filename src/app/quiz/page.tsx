@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, Fragment } from 'react';
 import Link from 'next/link';
 import {
   Sparkles,
@@ -40,6 +40,85 @@ interface QuizQuestion {
 
 const SECONDS_PER_QUESTION = 30;
 
+// Highlight Python syntax tokens & multi-line code blocks in crisp monospace code fonts
+function renderQuizTextWithCode(text: string, isOption = false) {
+  if (!text) return null;
+
+  // Multi-line code block inside question
+  if (text.includes('\n')) {
+    const lines = text.split('\n');
+    const firstLine = lines[0];
+    const rest = lines.slice(1).join('\n');
+    const firstLooksLikeProse = firstLine.endsWith('?') || firstLine.endsWith(':');
+    if (firstLooksLikeProse && rest.trim()) {
+      return (
+        <div className="space-y-3">
+          <div>{renderInlineCode(firstLine)}</div>
+          <pre className="font-mono text-xs sm:text-sm bg-slate-950 text-emerald-300 border border-slate-800 rounded-2xl p-4 overflow-x-auto leading-relaxed shadow-inner">
+            <code>{rest}</code>
+          </pre>
+        </div>
+      );
+    }
+    return (
+      <pre className="font-mono text-xs sm:text-sm bg-slate-950 text-emerald-300 border border-slate-800 rounded-2xl p-4 overflow-x-auto leading-relaxed shadow-inner">
+        <code>{text}</code>
+      </pre>
+    );
+  }
+
+  // If an answer option is purely code / Python literal / expression, render in code font
+  if (
+    isOption &&
+    (/^[\[\(\{].*[\]\)\}]$/.test(text.trim()) ||
+      /^['"].*['"]$/.test(text.trim()) ||
+      /^(True|False|None|\d+(\.\d+)?)$/.test(text.trim()) ||
+      /[_=\(\)\[\]\{\}\*\/%<>]/.test(text) ||
+      /\b(def|class|print|len|range|return|import|lambda|for|while|if|elif|else)\b/.test(text))
+  ) {
+    return (
+      <code className="font-mono text-xs sm:text-sm font-bold tracking-tight">
+        {text.replace(/^`|`$/g, '')}
+      </code>
+    );
+  }
+
+  return renderInlineCode(text);
+}
+
+function renderInlineCode(text: string) {
+  // Split on backticked code OR common inline Python expressions
+  const pattern =
+    /(`[^`]+`|\b(?:print|len|range|type|int|str|float|list|dict|set|tuple|input|def|return|import)\s*\([^)]*\)|\b[a-zA-Z_]\w*\s*(?:\*\*|\/\/|==|!=|<=|>=|=|\+=)\s*[^\s,?]+|\[[^\]]+\]|\b(?:def|elif|None|True|False)\b)/g;
+  const parts = text.split(pattern);
+
+  return (
+    <>
+      {parts.map((part, idx) => {
+        if (!part) return null;
+        const isCode =
+          (part.startsWith('`') && part.endsWith('`')) ||
+          /^(print|len|range|type|int|str|float|list|dict|set|tuple|input|def|return|import)\s*\(/.test(part) ||
+          /\*\*|\/\/|==|!=|<=|>=|\+=/.test(part) ||
+          (/^\[.*\]$/.test(part) && part.length > 2) ||
+          /^(def|elif|None|True|False)$/.test(part);
+
+        if (isCode) {
+          return (
+            <code
+              key={idx}
+              className="font-mono text-[0.9em] bg-slate-900 text-emerald-300 px-2 py-0.5 rounded-lg mx-0.5 border border-slate-700/80 inline-block align-baseline"
+            >
+              {part.replace(/^`|`$/g, '')}
+            </code>
+          );
+        }
+        return <Fragment key={idx}>{part}</Fragment>;
+      })}
+    </>
+  );
+}
+
 export default function PythonQuizPage() {
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [loading, setLoading] = useState(true);
@@ -50,41 +129,32 @@ export default function PythonQuizPage() {
   const [questionTimers, setQuestionTimers] = useState<Record<number, number>>({});
   const [quizCompleted, setQuizCompleted] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [musicPlaying, setMusicPlaying] = useState(false);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
+  const [beatEnergy, setBeatEnergy] = useState(0);
   const [streak, setStreak] = useState(0);
 
   const [snowBurst, setSnowBurst] = useState<{ x: number; y: number; id: number } | null>(null);
   const [copiedChallenge, setCopiedChallenge] = useState(false);
   const [copiedScore, setCopiedScore] = useState(false);
 
+  const bgAudioRef = useRef<HTMLAudioElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
-  const bgMusicTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const customBgAudioRef = useRef<HTMLAudioElement | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const sourceConnectedRef = useRef(false);
+  const beatRafRef = useRef<number>(0);
 
-  const getAudioCtx = useCallback(() => {
-    if (typeof window === 'undefined') return null;
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return null;
-    if (!audioCtxRef.current) {
-      audioCtxRef.current = new AudioCtx();
-    }
-    if (audioCtxRef.current.state === 'suspended') {
-      audioCtxRef.current.resume().catch(() => {});
-    }
-    return audioCtxRef.current;
-  }, []);
-
-  const stopBackgroundMusic = useCallback(() => {
-    if (bgMusicTimerRef.current) {
-      clearInterval(bgMusicTimerRef.current);
-      bgMusicTimerRef.current = null;
-    }
-    if (customBgAudioRef.current) {
-      customBgAudioRef.current.pause();
-      customBgAudioRef.current.currentTime = 0;
-    }
-  }, []);
+  const playEffectFile = useCallback(
+    (src: string, volume = 0.65) => {
+      if (!soundEnabled || typeof window === 'undefined') return;
+      try {
+        const sfx = new Audio(src);
+        sfx.volume = volume;
+        sfx.play().catch(() => {});
+      } catch {}
+    },
+    [soundEnabled]
+  );
 
   const stopVoiceover = useCallback(() => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -94,124 +164,120 @@ export default function PythonQuizPage() {
     }
   }, []);
 
-  // Strategic upbeat quiz-show background music loop (uses custom /audio/quiz-bg.mp3 if present, else Web Audio groove)
-  const startBackgroundMusic = useCallback(async () => {
-    if (!soundEnabled || typeof window === 'undefined') return;
-    stopBackgroundMusic();
+  const stopBackgroundMusic = useCallback(() => {
+    if (beatRafRef.current) {
+      cancelAnimationFrame(beatRafRef.current);
+      beatRafRef.current = 0;
+    }
+    if (bgAudioRef.current) {
+      bgAudioRef.current.pause();
+    }
+    setMusicPlaying(false);
+    setBeatEnergy(0);
+  }, []);
 
-    // Check if a custom uploaded MP3 exists at /audio/quiz-bg.mp3
+  const startBeatAnalyzer = useCallback(() => {
+    if (typeof window === 'undefined' || !bgAudioRef.current) return;
     try {
-      const headRes = await fetch('/audio/quiz-bg.mp3', { method: 'HEAD' });
-      if (headRes.ok) {
-        const audio = new Audio('/audio/quiz-bg.mp3');
-        audio.loop = true;
-        audio.volume = 0.28;
-        customBgAudioRef.current = audio;
-        await audio.play();
-        return;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+
+      if (!audioCtxRef.current) {
+        audioCtxRef.current = new AudioCtx();
       }
+      const ctx = audioCtxRef.current;
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+
+      if (!sourceConnectedRef.current) {
+        const source = ctx.createMediaElementSource(bgAudioRef.current);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 64;
+        source.connect(analyser);
+        analyser.connect(ctx.destination);
+        analyserRef.current = analyser;
+        sourceConnectedRef.current = true;
+      }
+
+      const analyser = analyserRef.current;
+      if (!analyser) return;
+      const data = new Uint8Array(analyser.frequencyBinCount);
+
+      const tickBeat = () => {
+        if (!bgAudioRef.current || bgAudioRef.current.paused) {
+          setBeatEnergy(0);
+          return;
+        }
+        analyser.getByteFrequencyData(data);
+        // Average low-mid bass bins for punchy beat reaction
+        const bass = (data[0] + data[1] + data[2] + data[3]) / (4 * 255);
+        setBeatEnergy(bass);
+        beatRafRef.current = requestAnimationFrame(tickBeat);
+      };
+
+      if (beatRafRef.current) cancelAnimationFrame(beatRafRef.current);
+      beatRafRef.current = requestAnimationFrame(tickBeat);
     } catch {
-      // Fall back to built-in strategic quiz-show groove
+      // CSS beat-dance fallback still animates cleanly
+    }
+  }, []);
+
+  const tryPlayBackgroundMusic = useCallback(async () => {
+    if (!soundEnabled || quizCompleted || typeof window === 'undefined') return;
+    if (!bgAudioRef.current) {
+      const audio = new Audio('/audio/quiz-bg.mp3');
+      audio.loop = true;
+      audio.volume = 0.35;
+      audio.preload = 'auto';
+      bgAudioRef.current = audio;
     }
 
-    const ctx = getAudioCtx();
-    if (!ctx) return;
+    try {
+      await bgAudioRef.current.play();
+      setMusicPlaying(true);
+      setAutoplayBlocked(false);
+      startBeatAnalyzer();
+    } catch {
+      // Browser blocked unmuted autoplay before first user gesture
+      setAutoplayBlocked(true);
+      setMusicPlaying(false);
+    }
+  }, [soundEnabled, quizCompleted, startBeatAnalyzer]);
 
-    // 16-step strategic quiz groove (116 BPM -> 130ms per 16th-note step)
-    const bassPattern = [146.83, 0, 146.83, 0, 174.61, 0, 196.0, 0, 146.83, 0, 146.83, 0, 220.0, 0, 196.0, 0];
-    const arpPattern = [293.66, 349.23, 440.0, 523.25, 440.0, 349.23, 392.0, 440.0];
-    let step = 0;
+  // Start background music immediately when entering /quiz (and unlock on first tap if browser blocked autoplay)
+  useEffect(() => {
+    if (!soundEnabled || quizCompleted) {
+      stopBackgroundMusic();
+      return;
+    }
 
-    bgMusicTimerRef.current = setInterval(() => {
-      if (!audioCtxRef.current) return;
-      const now = ctx.currentTime;
+    tryPlayBackgroundMusic();
 
-      const bassFreq = bassPattern[step % bassPattern.length];
-      if (bassFreq > 0) {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(bassFreq, now);
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.exponentialRampToValueAtTime(0.032, now + 0.015);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.18);
+    const unlockOnGesture = () => {
+      if (soundEnabled && !quizCompleted) {
+        tryPlayBackgroundMusic();
       }
+    };
 
-      if (step % 2 === 0) {
-        const arpFreq = arpPattern[(step / 2) % arpPattern.length];
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(arpFreq, now);
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.exponentialRampToValueAtTime(0.018, now + 0.01);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.16);
-      }
+    window.addEventListener('pointerdown', unlockOnGesture, { once: true });
+    window.addEventListener('keydown', unlockOnGesture, { once: true });
 
-      step += 1;
-    }, 155);
-  }, [soundEnabled, getAudioCtx, stopBackgroundMusic]);
+    return () => {
+      window.removeEventListener('pointerdown', unlockOnGesture);
+      window.removeEventListener('keydown', unlockOnGesture);
+    };
+  }, [soundEnabled, quizCompleted, tryPlayBackgroundMusic, stopBackgroundMusic]);
 
-  const playSound = useCallback(
-    (type: 'welcome' | 'tick' | 'correct' | 'wrong' | 'complete') => {
-      if (!soundEnabled || typeof window === 'undefined') return;
-      try {
-        const ctx = getAudioCtx();
-        if (!ctx) return;
-
-        const now = ctx.currentTime;
-        const playNote = (
-          freq: number,
-          start: number,
-          duration: number,
-          wave: OscillatorType = 'sine',
-          vol = 0.08
-        ) => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = wave;
-          osc.frequency.setValueAtTime(freq, now + start);
-          gain.gain.setValueAtTime(0.001, now + start);
-          gain.gain.exponentialRampToValueAtTime(vol, now + start + 0.015);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + start + duration);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(now + start);
-          osc.stop(now + start + duration + 0.02);
-        };
-
-        if (type === 'welcome') {
-          playNote(523.25, 0, 0.14, 'triangle', 0.08);
-          playNote(659.25, 0.1, 0.14, 'triangle', 0.08);
-          playNote(783.99, 0.2, 0.24, 'triangle', 0.09);
-        } else if (type === 'tick') {
-          playNote(880, 0, 0.09, 'sine', 0.07);
-        } else if (type === 'correct') {
-          playNote(587.33, 0, 0.12, 'triangle', 0.09);
-          playNote(880, 0.09, 0.22, 'triangle', 0.09);
-        } else if (type === 'wrong') {
-          playNote(260, 0, 0.16, 'sawtooth', 0.04);
-          playNote(210, 0.12, 0.2, 'sawtooth', 0.04);
-        } else if (type === 'complete') {
-          playNote(523.25, 0, 0.14, 'triangle', 0.09);
-          playNote(659.25, 0.11, 0.14, 'triangle', 0.09);
-          playNote(783.99, 0.22, 0.14, 'triangle', 0.09);
-          playNote(1046.5, 0.33, 0.38, 'triangle', 0.11);
-        }
-      } catch {
-        // Ignore audio context errors
-      }
-    },
-    [soundEnabled, getAudioCtx]
-  );
+  // Cleanup all audio when leaving /quiz
+  useEffect(() => {
+    return () => {
+      stopBackgroundMusic();
+      stopVoiceover();
+    };
+  }, [stopBackgroundMusic, stopVoiceover]);
 
   const speakCongratsVoiceover = useCallback(
     (pct: number, answeredAny: boolean) => {
@@ -223,9 +289,9 @@ export default function PythonQuizPage() {
         if (answeredAny && pct >= 75) {
           message =
             'Congratulations! Outstanding performance on the MiraTymz Python Challenge! You have sharp coding instincts. Keep building!';
-        } else if (answeredAny && pct >= 40) {
+        } else if (answeredAny && pct >= 50) {
           message =
-            'Well done! You completed the MiraTymz Python Challenge! Every line of code brings you closer to Python mastery!';
+            'Well done! You passed the MiraTymz Python Challenge! Every line of code brings you closer to Python mastery!';
         }
         const utterance = new SpeechSynthesisUtterance(message);
         utterance.rate = 1.02;
@@ -235,29 +301,11 @@ export default function PythonQuizPage() {
           try {
             window.speechSynthesis.speak(utterance);
           } catch {}
-        }, 480);
+        }, pct >= 50 ? 1100 : 350);
       } catch {}
     },
     [soundEnabled]
   );
-
-  // Manage background music lifecycle
-  useEffect(() => {
-    if (quizStarted && !quizCompleted && soundEnabled && !loading && questions.length > 0) {
-      startBackgroundMusic();
-    } else {
-      stopBackgroundMusic();
-    }
-    return () => stopBackgroundMusic();
-  }, [quizStarted, quizCompleted, soundEnabled, loading, questions.length, startBackgroundMusic, stopBackgroundMusic]);
-
-  // Cleanup all audio on unmount
-  useEffect(() => {
-    return () => {
-      stopBackgroundMusic();
-      stopVoiceover();
-    };
-  }, [stopBackgroundMusic, stopVoiceover]);
 
   useEffect(() => {
     async function loadQuiz() {
@@ -299,19 +347,19 @@ export default function PythonQuizPage() {
         if (currentRemaining <= 1) {
           setTimedOutIds((old) => ({ ...old, [qId]: true }));
           setStreak(0);
-          playSound('wrong');
+          playEffectFile('/audio/quiz-wrong.wav', 0.55);
           return { ...prev, [qId]: 0 };
         }
         const nextRemaining = currentRemaining - 1;
-        if (nextRemaining <= 5 && nextRemaining >= 1) {
-          playSound('tick');
+        if (nextRemaining === 5) {
+          playEffectFile('/audio/quiz-tick.mp3', 0.55);
         }
         return { ...prev, [qId]: nextRemaining };
       });
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [loading, quizStarted, quizCompleted, currentQuestion?.id, isCurrentDone, playSound]);
+  }, [loading, quizStarted, quizCompleted, currentQuestion?.id, isCurrentDone, playEffectFile]);
 
   const totalPossiblePoints = questions.reduce((sum, q) => sum + (q.points || 10), 0);
   const earnedPoints = questions.reduce((sum, q) => {
@@ -342,12 +390,12 @@ export default function PythonQuizPage() {
         msg: 'Strong coding foundation! You are ready to build real automation and APIs.',
       };
     }
-    if (scorePercent >= 40) {
+    if (scorePercent >= 50) {
       return {
         title: 'Rising Coder',
-        headline: 'Solid Momentum!',
+        headline: 'Solid Pass!',
         color: 'text-sky-400',
-        msg: 'Nice effort! Guided video lessons and hands-on practice will sharpen your speed fast.',
+        msg: 'Nice effort! You passed the average mark — guided video lessons will sharpen your speed even further.',
       };
     }
     return {
@@ -360,7 +408,7 @@ export default function PythonQuizPage() {
 
   const handleStartQuiz = () => {
     setQuizStarted(true);
-    playSound('welcome');
+    tryPlayBackgroundMusic();
   };
 
   const handleSelectOption = (questionId: number, optionIndex: number) => {
@@ -369,17 +417,19 @@ export default function PythonQuizPage() {
     const q = questions.find((item) => item.id === questionId);
     if (q && optionIndex === q.correct_index) {
       setStreak((s) => s + 1);
-      playSound('correct');
+      playEffectFile('/audio/quiz-correct.wav', 0.65);
     } else {
       setStreak(0);
-      playSound('wrong');
+      playEffectFile('/audio/quiz-wrong.wav', 0.55);
     }
   };
 
   const handleFinishQuiz = () => {
     stopBackgroundMusic();
     setQuizCompleted(true);
-    playSound('complete');
+    if (scorePercent >= 50) {
+      playEffectFile('/audio/quiz-win.mp3', 0.75);
+    }
     speakCongratsVoiceover(scorePercent, answeredCount > 0);
     if (typeof window !== 'undefined') {
       setSnowBurst({ x: window.innerWidth / 2, y: 180, id: Date.now() });
@@ -396,7 +446,10 @@ export default function PythonQuizPage() {
     setQuizCompleted(false);
     setQuizStarted(true);
     setCopiedScore(false);
-    playSound('welcome');
+    if (bgAudioRef.current) {
+      bgAudioRef.current.currentTime = 0;
+    }
+    tryPlayBackgroundMusic();
   };
 
   const handleToggleSound = () => {
@@ -444,6 +497,9 @@ export default function PythonQuizPage() {
   };
 
   const rank = getRankBadge();
+  const beatScaleStyle = musicPlaying
+    ? { transform: `scale(${(1 + beatEnergy * 0.1).toFixed(3)})` }
+    : undefined;
 
   return (
     <div className="min-h-screen bg-slate-50 pb-20 relative overflow-x-hidden">
@@ -478,14 +534,19 @@ export default function PythonQuizPage() {
             </p>
           )}
 
-          {/* Compact Scoreboard, Streak, Sound Toggle & Share Challenge */}
+          {/* Compact Scoreboard, Beat-Synced Trophy, Sound Toggle & Share Challenge */}
           <div
             onClick={(e) => e.stopPropagation()}
             className="bg-white/10 backdrop-blur border border-white/15 rounded-2xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3"
           >
             <div className="flex items-center gap-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-gold-500 text-brand-950 flex items-center justify-center font-black shrink-0 shadow">
+                <div
+                  style={beatScaleStyle}
+                  className={`w-9 h-9 rounded-xl bg-gold-500 text-brand-950 flex items-center justify-center font-black shrink-0 shadow transition-transform duration-75 ${
+                    musicPlaying ? 'animate-beat-dance' : ''
+                  }`}
+                >
                   <Trophy className="w-5 h-5" />
                 </div>
                 <div className="text-left">
@@ -497,7 +558,7 @@ export default function PythonQuizPage() {
               </div>
 
               {streak >= 2 && (
-                <span className="inline-flex items-center gap-1 bg-amber-500/20 border border-amber-400/50 text-gold-300 text-xs font-black px-2.5 py-1 rounded-full animate-pulse">
+                <span className="inline-flex items-center gap-1 bg-amber-500/20 border border-amber-400/50 text-gold-300 text-xs font-black px-2.5 py-1 rounded-full animate-beat-dance">
                   <Flame className="w-3.5 h-3.5 text-amber-400" />
                   <span>{streak}x Streak!</span>
                 </span>
@@ -507,16 +568,28 @@ export default function PythonQuizPage() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={handleToggleSound}
+                onClick={() => {
+                  if (autoplayBlocked && soundEnabled) {
+                    tryPlayBackgroundMusic();
+                  } else {
+                    handleToggleSound();
+                  }
+                }}
                 title={soundEnabled ? 'Mute quiz music & sound effects' : 'Enable quiz music & sound effects'}
-                className="bg-white/15 hover:bg-white/25 text-white text-xs font-bold px-2.5 py-2 rounded-xl transition inline-flex items-center gap-1.5"
+                className={`text-xs font-bold px-2.5 py-2 rounded-xl transition inline-flex items-center gap-1.5 ${
+                  autoplayBlocked && soundEnabled
+                    ? 'bg-emerald-500 text-brand-950 animate-pulse font-black'
+                    : 'bg-white/15 hover:bg-white/25 text-white'
+                }`}
               >
                 {soundEnabled ? (
                   <Volume2 className="w-3.5 h-3.5 text-emerald-300" />
                 ) : (
                   <VolumeX className="w-3.5 h-3.5 text-slate-400" />
                 )}
-                <span className="hidden sm:inline">{soundEnabled ? 'Sound On' : 'Muted'}</span>
+                <span className="hidden sm:inline">
+                  {autoplayBlocked && soundEnabled ? 'Tap for Music' : soundEnabled ? 'Sound On' : 'Muted'}
+                </span>
               </button>
               <button
                 type="button"
@@ -560,7 +633,12 @@ export default function PythonQuizPage() {
           /* DEDICATED START LOBBY CARD */
           <div className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-300">
             <div className="bg-gradient-to-r from-brand-950 via-slate-900 to-emerald-950 p-6 sm:p-8 text-white text-center space-y-3">
-              <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-400 to-brand-600 text-brand-950 flex items-center justify-center mx-auto shadow-lg animate-bounce">
+              <div
+                style={beatScaleStyle}
+                className={`w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-400 to-brand-600 text-brand-950 flex items-center justify-center mx-auto shadow-lg ${
+                  musicPlaying ? 'animate-beat-dance' : 'animate-bounce'
+                }`}
+              >
                 <Zap className="w-9 h-9" />
               </div>
               <h2 className="text-2xl sm:text-3xl font-black tracking-tight">
@@ -590,14 +668,16 @@ export default function PythonQuizPage() {
               <div className="flex items-center justify-center gap-2 text-xs text-slate-600 bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-2.5">
                 <Music className="w-4 h-4 text-emerald-600 shrink-0" />
                 <span>
-                  Includes upbeat quiz background music, countdown ticks, and a congratulatory voiceover!
+                  {musicPlaying
+                    ? 'Game soundtrack playing! Click Start below to begin the timer.'
+                    : 'Includes your upbeat quiz soundtrack, sound effects, and congratulatory voiceover!'}
                 </span>
               </div>
 
               <button
                 type="button"
                 onClick={handleStartQuiz}
-                className="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-600 via-brand-700 to-emerald-600 hover:brightness-110 text-white font-black text-base sm:text-lg shadow-xl hover:shadow-emerald-500/30 transition-all flex items-center justify-center gap-2.5 animate-pulse"
+                className="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-600 via-brand-700 to-emerald-600 hover:brightness-110 text-white font-black text-base sm:text-lg shadow-xl hover:shadow-emerald-500/30 transition-all flex items-center justify-center gap-2.5 animate-beat-pulse"
               >
                 <Play className="w-5 h-5 fill-current" />
                 <span>Start Python Challenge</span>
@@ -689,7 +769,7 @@ export default function PythonQuizPage() {
             </div>
           </div>
         ) : currentQuestion ? (
-          /* SINGLE TIMED QUESTION CARD WITH STRUCTURED HUD & URGENT TIMER */
+          /* SINGLE TIMED QUESTION CARD WITH BEAT-DANCING HUD & CODE SYNTAX HIGHLIGHTING */
           <div
             key={currentQuestion.id}
             className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-xl animate-in fade-in slide-in-from-bottom-3 duration-300"
@@ -697,9 +777,14 @@ export default function PythonQuizPage() {
             {/* Structured Quiz HUD Header */}
             <div className="bg-gradient-to-r from-slate-900 via-brand-950 to-slate-900 px-5 sm:px-7 py-4 border-b border-slate-800 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                {/* Question Index & Topic Pill */}
+                {/* Beat-Dancing Question Index & Topic Pill */}
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 bg-emerald-500 text-brand-950 text-xs font-black px-3 py-1.5 rounded-xl shadow-sm">
+                  <span
+                    style={beatScaleStyle}
+                    className={`inline-flex items-center gap-1.5 bg-emerald-500 text-brand-950 text-xs font-black px-3 py-1.5 rounded-xl shadow-sm transition-transform duration-75 ${
+                      musicPlaying ? 'animate-beat-dance' : ''
+                    }`}
+                  >
                     <span>Question {currentIdx + 1}</span>
                     <span className="opacity-70">/ {questions.length}</span>
                   </span>
@@ -762,9 +847,10 @@ export default function PythonQuizPage() {
             </div>
 
             <div className="p-5 sm:p-7 space-y-5">
-              <h2 className="text-lg sm:text-xl font-black text-slate-900 leading-snug">
-                {currentQuestion.question}
-              </h2>
+              {/* Question Text with Automatic Python Syntax Code Font Formatting */}
+              <div className="text-lg sm:text-xl font-black text-slate-900 leading-snug">
+                {renderQuizTextWithCode(currentQuestion.question)}
+              </div>
 
               {/* Poll Options */}
               <div className="space-y-2.5">
@@ -805,7 +891,7 @@ export default function PythonQuizPage() {
                         >
                           {String.fromCharCode(65 + oIdx)}
                         </span>
-                        <span className="break-words">{opt}</span>
+                        <span className="break-words">{renderQuizTextWithCode(opt, true)}</span>
                       </div>
 
                       {isCurrentDone && isThisCorrect && (
@@ -836,7 +922,7 @@ export default function PythonQuizPage() {
                       : 'Not quite — here is why:'}
                   </div>
                   {currentQuestion.explanation && (
-                    <p className="leading-relaxed opacity-90">{currentQuestion.explanation}</p>
+                    <p className="leading-relaxed opacity-90">{renderInlineCode(currentQuestion.explanation)}</p>
                   )}
                   {answers[currentQuestion.id] !== currentQuestion.correct_index && (
                     <div className="pt-1 flex items-center gap-1.5 text-[11px] font-bold text-brand-800">
