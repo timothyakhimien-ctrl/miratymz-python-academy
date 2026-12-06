@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getServiceSupabase } from '@/lib/supabase';
 import { verifyAdminRequest } from '@/lib/adminAuth';
-import { getLmsState, saveLmsState, extractYouTubeId, DEFAULT_QUIZ_QUESTIONS } from '@/lib/lmsStore';
+import { getLmsState, saveLmsState, extractYouTubeId, normalizeQuizQuestions, QUIZ_STAGES } from '@/lib/lmsStore';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -90,11 +90,12 @@ async function handleRequest(request: Request, context: { params: { path: string
     // 1B. PUBLIC QUIZ POLLS: GET /api/lms/quiz
     if (method === 'GET' && subpath === 'quiz') {
       const state = await getLmsState();
-      const questions =
-        Array.isArray(state.quiz_questions) && state.quiz_questions.length > 0
-          ? state.quiz_questions
-          : DEFAULT_QUIZ_QUESTIONS;
-      return NextResponse.json({ success: true, questions }, { headers: { 'Cache-Control': 'no-store' } });
+      const questions = normalizeQuizQuestions(state.quiz_questions);
+      const questionsPerRound = Number(state.quiz_questions_per_round) || 20;
+      return NextResponse.json(
+        { success: true, questions, stages: QUIZ_STAGES, questions_per_round: questionsPerRound },
+        { headers: { 'Cache-Control': 'no-store' } }
+      );
     }
 
     // 2. PUBLIC: POST /api/lms/waitlist
@@ -414,6 +415,31 @@ async function handleRequest(request: Request, context: { params: { path: string
         });
       }
 
+      if (method === 'POST' && pathParts[1] === 'submissions' && pathParts[3] === 'reset') {
+        const subId = Number(pathParts[2]);
+        const sub = state.submissions.find((s) => s.id === subId);
+        if (!sub) return NextResponse.json({ error: 'Submission not found.' }, { status: 404 });
+        sub.status = sub.submitted_code ? 'Submitted' : 'Draft';
+        sub.instructor_feedback = null;
+        sub.reviewed_at = null;
+        sub.updated_at = new Date().toISOString();
+        await saveLmsState(state);
+        return NextResponse.json({
+          success: true,
+          message: `Review cleared! Submission reset to ${sub.status}.`,
+        });
+      }
+
+      if (method === 'DELETE' && pathParts[1] === 'submissions' && pathParts[2]) {
+        const subId = Number(pathParts[2]);
+        state.submissions = state.submissions.filter((s) => s.id !== subId);
+        await saveLmsState(state);
+        return NextResponse.json({
+          success: true,
+          message: 'Submission deleted permanently.',
+        });
+      }
+
       if (method === 'GET' && pathParts[1] === 'announcements') {
         return NextResponse.json({ success: true, announcements: state.announcements });
       }
@@ -443,20 +469,39 @@ async function handleRequest(request: Request, context: { params: { path: string
         return NextResponse.json({ success: true, waitlist: state.waitlist });
       }
 
-      // ADMIN QUIZ CRUD
+      // ADMIN QUIZ CRUD & SETTINGS
       if (pathParts[1] === 'quiz') {
-        if (!Array.isArray(state.quiz_questions)) {
-          state.quiz_questions = [...DEFAULT_QUIZ_QUESTIONS];
+        state.quiz_questions = normalizeQuizQuestions(state.quiz_questions);
+        if (!state.quiz_questions_per_round) {
+          state.quiz_questions_per_round = 20;
         }
 
         if (method === 'GET') {
-          return NextResponse.json({ success: true, questions: state.quiz_questions });
+          return NextResponse.json({
+            success: true,
+            questions: state.quiz_questions,
+            stages: QUIZ_STAGES,
+            questions_per_round: state.quiz_questions_per_round,
+          });
+        }
+
+        if (method === 'PUT' && pathParts[2] === 'settings') {
+          const body = await request.json();
+          const count = Math.max(5, Math.min(50, Number(body.questions_per_round) || 20));
+          state.quiz_questions_per_round = count;
+          await saveLmsState(state);
+          return NextResponse.json({
+            success: true,
+            message: `Quiz round size updated to ${count} questions per quiz!`,
+            questions_per_round: count,
+          });
         }
 
         if (method === 'POST') {
           const body = await request.json();
           const newQ = {
             id: Date.now(),
+            stage: Math.max(1, Math.min(4, Number(body.stage) || 1)),
             question: String(body.question || '').trim(),
             options: Array.isArray(body.options) ? body.options.map((o: any) => String(o).trim()).filter(Boolean) : [],
             correct_index: Number(body.correct_index) || 0,
@@ -477,6 +522,7 @@ async function handleRequest(request: Request, context: { params: { path: string
           const body = await request.json();
           const target = state.quiz_questions.find((q) => q.id === qId);
           if (!target) return NextResponse.json({ error: 'Question not found.' }, { status: 404 });
+          if (body.stage !== undefined) target.stage = Math.max(1, Math.min(4, Number(body.stage) || 1));
           if (body.question !== undefined) target.question = String(body.question).trim();
           if (Array.isArray(body.options)) target.options = body.options.map((o: any) => String(o).trim()).filter(Boolean);
           if (body.correct_index !== undefined) target.correct_index = Number(body.correct_index) || 0;

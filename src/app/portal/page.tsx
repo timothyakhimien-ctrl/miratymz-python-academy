@@ -335,7 +335,7 @@ export default function StudentPortalPage() {
     current_week: 1,
   };
 
-  const isSidebarExpanded = sidebarPinned || sidebarHovered;
+  const isSidebarExpanded = sidebarPinned || sidebarHovered || sidebarOpen;
 
   return (
     <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-slate-100 flex flex-col lg:flex-row">
@@ -354,16 +354,40 @@ export default function StudentPortalPage() {
         </button>
       </div>
 
-      {/* CLAUDE-STYLE INDEPENDENT, COLLAPSIBLE & EXACT-ICON HOVER SIDEBAR */}
+      {/* Mobile Backdrop Overlay */}
+      {sidebarOpen && (
+        <div
+          onClick={() => setSidebarOpen(false)}
+          className="lg:hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-xs"
+          aria-hidden="true"
+        />
+      )}
+
+      {/* CLAUDE-STYLE INDEPENDENT, COLLAPSIBLE & EXACT-ICON HOVER SIDEBAR (Fixed Slide-Over on Mobile) */}
       <aside
         onMouseLeave={() => setSidebarHovered(false)}
         className={`${
-          sidebarOpen ? 'flex' : 'hidden'
-        } lg:flex flex-col justify-between shrink-0 bg-brand-950 text-slate-200 border-r border-brand-900 lg:h-screen lg:overflow-y-auto transition-all duration-200 ${
-          isSidebarExpanded ? 'w-full lg:w-72' : 'w-full lg:w-[76px]'
+          sidebarOpen ? 'flex fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] shadow-2xl overflow-y-auto' : 'hidden'
+        } lg:static lg:z-auto lg:shadow-none lg:flex flex-col justify-between shrink-0 bg-brand-950 text-slate-200 border-r border-brand-900 lg:h-screen lg:overflow-y-auto transition-all duration-200 ${
+          isSidebarExpanded ? 'lg:w-72' : 'lg:w-[76px]'
         }`}
       >
-        <div className={`${isSidebarExpanded ? 'p-5' : 'p-3'} space-y-5`}>
+        <div className={`${isSidebarExpanded || sidebarOpen ? 'p-5' : 'p-3'} space-y-5`}>
+          {/* Mobile Drawer Close Header */}
+          <div className="flex lg:hidden items-center justify-between gap-2 pb-2 border-b border-brand-900">
+            <span className="text-xs font-black uppercase tracking-widest text-emerald-400">
+              MiraTymz Portal Menu
+            </span>
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(false)}
+              aria-label="Close portal menu"
+              className="p-2 rounded-xl bg-brand-900 border border-brand-700 text-white hover:bg-brand-800 transition"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
           {/* Collapse / Pin Toggle Header: hovering ONLY this icon expands the collapsed sidebar */}
           <div className="hidden lg:flex items-center justify-between gap-2">
             {isSidebarExpanded && (
@@ -388,7 +412,7 @@ export default function StudentPortalPage() {
           </div>
 
           {/* Student Profile Card */}
-          {isSidebarExpanded ? (
+          {isSidebarExpanded || sidebarOpen ? (
             <div className="bg-brand-900/70 border border-brand-800 rounded-2xl p-4 space-y-1">
               <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
                 Verified Student

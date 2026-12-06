@@ -47,6 +47,10 @@ export default function AdminLmsPanel({ token, onAuthExpired, showToast }: Admin
 
   // Quiz & Poll Manager State
   const [quizQuestions, setQuizQuestions] = useState<any[]>([]);
+  const [questionsPerRound, setQuestionsPerRound] = useState(20);
+  const [savingQuizSettings, setSavingQuizSettings] = useState(false);
+  const [adminQuizStageFilter, setAdminQuizStageFilter] = useState<number>(1);
+  const [qStage, setQStage] = useState<number>(1);
   const [qText, setQText] = useState('');
   const [qOptA, setQOptA] = useState('');
   const [qOptB, setQOptB] = useState('');
@@ -104,6 +108,7 @@ export default function AdminLmsPanel({ token, onAuthExpired, showToast }: Admin
       if (aData.announcements) setAnnouncements(aData.announcements);
       if (wData.waitlist) setWaitlist(wData.waitlist);
       if (qData.questions) setQuizQuestions(qData.questions);
+      if (qData.questions_per_round) setQuestionsPerRound(Number(qData.questions_per_round) || 20);
     } catch (err) {
       console.error('LMS Admin load error:', err);
     } finally {
@@ -190,6 +195,52 @@ export default function AdminLmsPanel({ token, onAuthExpired, showToast }: Admin
     }
   };
 
+  const handleResetSubmissionReview = async (subId: number) => {
+    if (!confirm('Clear your instructor feedback and reset this review?')) return;
+    setReviewingId(subId);
+    try {
+      const res = await fetch(`/api/lms/admin/submissions/${subId}/reset`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.status === 401) {
+        onAuthExpired();
+        return;
+      }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Reset failed');
+      showToast(data.message || 'Review cleared!');
+      await loadAllLmsData();
+    } catch (err: any) {
+      alert(err.message || 'Reset failed');
+    } finally {
+      setReviewingId(null);
+    }
+  };
+
+  const handleDeleteSubmission = async (subId: number) => {
+    if (!confirm('Delete this student submission record completely? (Useful for clearing test submissions.)')) return;
+    setReviewingId(subId);
+    try {
+      const res = await fetch(`/api/lms/admin/submissions/${subId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.status === 401) {
+        onAuthExpired();
+        return;
+      }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Delete failed');
+      showToast(data.message || 'Submission deleted.');
+      await loadAllLmsData();
+    } catch (err: any) {
+      alert(err.message || 'Delete failed');
+    } finally {
+      setReviewingId(null);
+    }
+  };
+
   const handleToggleCourse = async (courseId: number) => {
     try {
       const res = await fetch(`/api/lms/admin/courses/${courseId}/toggle`, {
@@ -266,6 +317,7 @@ export default function AdminLmsPanel({ token, onAuthExpired, showToast }: Admin
 
   const resetQuizForm = () => {
     setEditingQuizId(null);
+    setQStage(adminQuizStageFilter || 1);
     setQText('');
     setQOptA('');
     setQOptB('');
@@ -275,6 +327,32 @@ export default function AdminLmsPanel({ token, onAuthExpired, showToast }: Admin
     setQPoints(10);
     setQTopic('Python Challenge');
     setQExplanation('');
+  };
+
+  const handleSaveQuizRoundSettings = async (nextCount: number) => {
+    setSavingQuizSettings(true);
+    try {
+      const res = await fetch('/api/lms/admin/quiz/settings', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ questions_per_round: nextCount }),
+      });
+      if (res.status === 401) {
+        onAuthExpired();
+        return;
+      }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to update round size');
+      setQuestionsPerRound(data.questions_per_round || nextCount);
+      showToast(data.message || `Quiz round size set to ${nextCount} questions!`);
+    } catch (err: any) {
+      alert(err.message);
+    } finally {
+      setSavingQuizSettings(false);
+    }
   };
 
   const handleSaveQuizQuestion = async (e: React.FormEvent) => {
@@ -295,6 +373,7 @@ export default function AdminLmsPanel({ token, onAuthExpired, showToast }: Admin
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
+          stage: qStage,
           question: qText.trim(),
           options,
           correct_index: Math.min(qCorrectIdx, options.length - 1),
@@ -611,6 +690,25 @@ export default function AdminLmsPanel({ token, onAuthExpired, showToast }: Admin
                         >
                           Needs Revision
                         </button>
+                        <button
+                          type="button"
+                          disabled={reviewingId === sub.id}
+                          onClick={() => handleResetSubmissionReview(sub.id)}
+                          className="bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs px-4 py-2 rounded-xl transition"
+                          title="Undo grading and clear instructor feedback"
+                        >
+                          Clear Review / Undo
+                        </button>
+                        <button
+                          type="button"
+                          disabled={reviewingId === sub.id}
+                          onClick={() => handleDeleteSubmission(sub.id)}
+                          className="bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-xs px-4 py-2 rounded-xl transition inline-flex items-center gap-1"
+                          title="Delete this submission record"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Delete Submission</span>
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -748,24 +846,52 @@ export default function AdminLmsPanel({ token, onAuthExpired, showToast }: Admin
           {/* 4. QUIZ & POLL MANAGER */}
           {subTab === 'quiz' && (
             <div className="space-y-6">
-              <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <h3 className="text-base font-black text-slate-900">Shareable Python Poll Challenge (/quiz)</h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Create or edit WhatsApp-poll-style Python questions. Copy the link below to share on WhatsApp groups and attract new students!
-                  </p>
+              <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <h3 className="text-base font-black text-slate-900">
+                      Multi-Stage Python Challenge (/quiz &bull; {quizQuestions.length} Total Questions)
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Organized into 4 progressive stages. Each quiz round picks{' '}
+                      <strong>{questionsPerRound}</strong> questions from the selected stage.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText('https://miratymz-python-academy.vercel.app/quiz');
+                      showToast('Copied https://miratymz-python-academy.vercel.app/quiz to clipboard!');
+                    }}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl shadow transition inline-flex items-center gap-1.5 shrink-0"
+                  >
+                    <Copy className="w-4 h-4" />
+                    <span>Copy /quiz Link</span>
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard?.writeText('https://miratymz-python-academy.vercel.app/quiz');
-                    showToast('Copied https://miratymz-python-academy.vercel.app/quiz to clipboard!');
-                  }}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl shadow transition inline-flex items-center gap-1.5 shrink-0"
-                >
-                  <Copy className="w-4 h-4" />
-                  <span>Copy /quiz Link</span>
-                </button>
+
+                <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                  <div className="text-xs font-bold text-slate-700">
+                    Questions Displayed Per Quiz Round:
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[10, 15, 20, 25, 30, 50].map((num) => (
+                      <button
+                        key={num}
+                        type="button"
+                        disabled={savingQuizSettings}
+                        onClick={() => handleSaveQuizRoundSettings(num)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-black transition ${
+                          questionsPerRound === num
+                            ? 'bg-brand-800 text-white shadow'
+                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        }`}
+                      >
+                        {num} Qs
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
 
               {/* Add / Edit Question Form */}
@@ -842,7 +968,20 @@ export default function AdminLmsPanel({ token, onAuthExpired, showToast }: Admin
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Stage</label>
+                    <select
+                      value={qStage}
+                      onChange={(e) => setQStage(Number(e.target.value) || 1)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm bg-white"
+                    >
+                      <option value={1}>Stage 1 (Foundations)</option>
+                      <option value={2}>Stage 2 (Loops &amp; Collections)</option>
+                      <option value={3}>Stage 3 (OOP &amp; Files)</option>
+                      <option value={4}>Stage 4 (Advanced &amp; APIs)</option>
+                    </select>
+                  </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">Correct Option</label>
                     <select
@@ -897,16 +1036,47 @@ export default function AdminLmsPanel({ token, onAuthExpired, showToast }: Admin
                 </button>
               </form>
 
-              {/* Existing Questions List */}
+              {/* Stage Filter Tabs & Existing Questions List */}
               <div className="space-y-3">
-                {quizQuestions.map((q, idx) => (
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    { stage: 1, label: 'Stage 1' },
+                    { stage: 2, label: 'Stage 2' },
+                    { stage: 3, label: 'Stage 3' },
+                    { stage: 4, label: 'Stage 4' },
+                    { stage: 0, label: 'All Stages' },
+                  ].map((tab) => {
+                    const count =
+                      tab.stage === 0
+                        ? quizQuestions.length
+                        : quizQuestions.filter((q) => (q.stage || 1) === tab.stage).length;
+                    return (
+                      <button
+                        key={tab.stage}
+                        type="button"
+                        onClick={() => setAdminQuizStageFilter(tab.stage)}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition ${
+                          adminQuizStageFilter === tab.stage
+                            ? 'bg-brand-800 text-white shadow'
+                            : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {tab.label} ({count})
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {quizQuestions
+                  .filter((q) => adminQuizStageFilter === 0 || (q.stage || 1) === adminQuizStageFilter)
+                  .map((q, idx) => (
                   <div
                     key={q.id}
                     className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <div className="space-y-1">
                       <div className="text-[11px] font-black text-brand-700">
-                        Q{idx + 1} &bull; {q.topic} &bull; +{q.points} pts
+                        Stage {q.stage || 1} &bull; Q{idx + 1} &bull; {q.topic} &bull; +{q.points} pts
                       </div>
                       <div className="font-bold text-sm text-slate-900">{q.question}</div>
                       <div className="text-xs text-slate-500">
@@ -918,6 +1088,7 @@ export default function AdminLmsPanel({ token, onAuthExpired, showToast }: Admin
                         type="button"
                         onClick={() => {
                           setEditingQuizId(q.id);
+                          setQStage(q.stage || 1);
                           setQText(q.question || '');
                           setQOptA(q.options?.[0] || '');
                           setQOptB(q.options?.[1] || '');

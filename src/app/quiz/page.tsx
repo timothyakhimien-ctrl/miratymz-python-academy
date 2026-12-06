@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback, Fragment } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo, Fragment } from 'react';
 import Link from 'next/link';
 import {
   Sparkles,
@@ -24,12 +24,15 @@ import {
   Play,
   Flame,
   Music,
+  Shuffle,
+  Layers,
 } from 'lucide-react';
 import ChristmasSnow, { isChristmasPeriod } from '@/components/ChristmasSnow';
 import ConfettiCelebration from '@/components/ConfettiCelebration';
 
 interface QuizQuestion {
   id: number;
+  stage?: number;
   question: string;
   options: string[];
   correct_index: number;
@@ -38,31 +41,92 @@ interface QuizQuestion {
   topic: string;
 }
 
+interface StageMeta {
+  stage: number;
+  title: string;
+  subtitle: string;
+  level: string;
+  badgeColor: string;
+}
+
+const DEFAULT_STAGES: StageMeta[] = [
+  {
+    stage: 1,
+    title: 'Stage 1: Foundations & Core Syntax',
+    subtitle: 'Variables, Data Types, Operators, Strings & Conditionals',
+    level: 'Beginner',
+    badgeColor: 'emerald',
+  },
+  {
+    stage: 2,
+    title: 'Stage 2: Loops, Functions & Collections',
+    subtitle: 'Loops, Lists, Tuples, Sets, Dictionaries & Functions',
+    level: 'Intermediate',
+    badgeColor: 'sky',
+  },
+  {
+    stage: 3,
+    title: 'Stage 3: OOP, Files & Error Handling',
+    subtitle: 'Classes, Inheritance, Try/Except, File I/O & Functional Tools',
+    level: 'Upper-Intermediate',
+    badgeColor: 'amber',
+  },
+  {
+    stage: 4,
+    title: 'Stage 4: Advanced Python & Mastery',
+    subtitle: 'Generators, Decorators, Memory, Complexity & APIs',
+    level: 'Pro / Mastery',
+    badgeColor: 'rose',
+  },
+];
+
 const SECONDS_PER_QUESTION = 30;
 
-// Highlight Python syntax tokens & multi-line code blocks in crisp monospace code fonts
+// Deterministic PRNG so shared ?stage=X&seed=Y links always produce the exact same 20 questions
+function seededShuffle<T>(items: T[], seed: number): T[] {
+  const arr = [...items];
+  let a = seed >>> 0 || 1;
+  const rand = () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function generateRandomSeed(): number {
+  return Math.floor(100000 + Math.random() * 899999);
+}
+
+// Highlight Python syntax tokens & multi-line code blocks in crisp monospace code fonts (Questions only)
 function renderQuizTextWithCode(text: string) {
   if (!text) return null;
 
-  // Multi-line code block inside question
   if (text.includes('\n')) {
     const lines = text.split('\n');
     const firstLine = lines[0];
     const rest = lines.slice(1).join('\n');
+    const cleanedRest = rest.replace(/^```python\s*\n?/i, '').replace(/```\s*$/, '');
     const firstLooksLikeProse = firstLine.endsWith('?') || firstLine.endsWith(':');
-    if (firstLooksLikeProse && rest.trim()) {
+    if (firstLooksLikeProse && cleanedRest.trim()) {
       return (
         <div className="space-y-3">
           <div>{renderInlineCode(firstLine)}</div>
           <pre className="font-mono text-xs sm:text-sm bg-slate-950 text-emerald-300 border border-slate-800 rounded-2xl p-4 overflow-x-auto leading-relaxed shadow-inner">
-            <code>{rest}</code>
+            <code>{cleanedRest}</code>
           </pre>
         </div>
       );
     }
     return (
       <pre className="font-mono text-xs sm:text-sm bg-slate-950 text-emerald-300 border border-slate-800 rounded-2xl p-4 overflow-x-auto leading-relaxed shadow-inner">
-        <code>{text}</code>
+        <code>{text.replace(/^```python\s*\n?/i, '').replace(/```\s*$/, '')}</code>
       </pre>
     );
   }
@@ -71,7 +135,6 @@ function renderQuizTextWithCode(text: string) {
 }
 
 function renderInlineCode(text: string) {
-  // Split on backticked code OR common inline Python expressions
   const pattern =
     /(`[^`]+`|\b(?:print|len|range|type|int|str|float|list|dict|set|tuple|input|def|return|import)\s*\([^)]*\)|\b[a-zA-Z_]\w*\s*(?:\*\*|\/\/|==|!=|<=|>=|=|\+=)\s*[^\s,?]+|\[[^\]]+\]|\b(?:def|elif|None|True|False)\b)/g;
   const parts = text.split(pattern);
@@ -104,7 +167,12 @@ function renderInlineCode(text: string) {
 }
 
 export default function PythonQuizPage() {
-  const [questions, setQuestions] = useState<QuizQuestion[]>([]);
+  const [allQuestions, setAllQuestions] = useState<QuizQuestion[]>([]);
+  const [stages, setStages] = useState<StageMeta[]>(DEFAULT_STAGES);
+  const [questionsPerRound, setQuestionsPerRound] = useState<number>(20);
+  const [selectedStage, setSelectedStage] = useState<number>(1);
+  const [quizSeed, setQuizSeed] = useState<number>(202601);
+
   const [loading, setLoading] = useState(true);
   const [quizStarted, setQuizStarted] = useState(false);
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -127,6 +195,27 @@ export default function PythonQuizPage() {
   const analyserRef = useRef<AnalyserNode | null>(null);
   const sourceConnectedRef = useRef(false);
   const beatRafRef = useRef<number>(0);
+
+  // Read ?stage=X&seed=Y from URL on mount (or generate a fresh seed)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const stageParam = Number(params.get('stage'));
+    const seedParam = Number(params.get('seed'));
+    const initStage = stageParam >= 1 && stageParam <= 4 ? stageParam : 1;
+    const initSeed = seedParam > 0 ? seedParam : generateRandomSeed();
+    setSelectedStage(initStage);
+    setQuizSeed(initSeed);
+  }, []);
+
+  // Keep URL query synced so copying or sharing always preserves the exact stage + seed
+  useEffect(() => {
+    if (typeof window === 'undefined' || loading) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('stage', String(selectedStage));
+    url.searchParams.set('seed', String(quizSeed));
+    window.history.replaceState({}, '', url.toString());
+  }, [selectedStage, quizSeed, loading]);
 
   const playEffectFile = useCallback(
     (src: string, volume = 0.65) => {
@@ -196,7 +285,6 @@ export default function PythonQuizPage() {
           return;
         }
         analyser.getByteFrequencyData(data);
-        // Average low-mid bass bins for punchy beat reaction
         const bass = (data[0] + data[1] + data[2] + data[3]) / (4 * 255);
         setBeatEnergy(bass);
         beatRafRef.current = requestAnimationFrame(tickBeat);
@@ -204,9 +292,7 @@ export default function PythonQuizPage() {
 
       if (beatRafRef.current) cancelAnimationFrame(beatRafRef.current);
       beatRafRef.current = requestAnimationFrame(tickBeat);
-    } catch {
-      // CSS beat-dance fallback still animates cleanly
-    }
+    } catch {}
   }, []);
 
   const tryPlayBackgroundMusic = useCallback(async () => {
@@ -225,13 +311,12 @@ export default function PythonQuizPage() {
       setAutoplayBlocked(false);
       startBeatAnalyzer();
     } catch {
-      // Browser blocked unmuted autoplay before first user gesture
       setAutoplayBlocked(true);
       setMusicPlaying(false);
     }
   }, [soundEnabled, quizCompleted, startBeatAnalyzer]);
 
-  // Start background music immediately when entering /quiz (and unlock on first tap if browser blocked autoplay)
+  // Start background music immediately when entering /quiz (and unlock on first tap if blocked)
   useEffect(() => {
     if (!soundEnabled || quizCompleted) {
       stopBackgroundMusic();
@@ -255,7 +340,6 @@ export default function PythonQuizPage() {
     };
   }, [soundEnabled, quizCompleted, tryPlayBackgroundMusic, stopBackgroundMusic]);
 
-  // Cleanup all audio when leaving /quiz
   useEffect(() => {
     return () => {
       stopBackgroundMusic();
@@ -297,7 +381,13 @@ export default function PythonQuizPage() {
         const res = await fetch('/api/lms/quiz', { cache: 'no-store' });
         const data = await res.json();
         if (res.ok && Array.isArray(data.questions)) {
-          setQuestions(data.questions);
+          setAllQuestions(data.questions);
+        }
+        if (res.ok && Array.isArray(data.stages) && data.stages.length > 0) {
+          setStages(data.stages);
+        }
+        if (res.ok && data.questions_per_round) {
+          setQuestionsPerRound(Number(data.questions_per_round) || 20);
         }
       } catch (err) {
         console.error('Failed to load quiz:', err);
@@ -307,6 +397,19 @@ export default function PythonQuizPage() {
     }
     loadQuiz();
   }, []);
+
+  // Deterministic 20-question round for the selected Stage & Seed
+  const stagePool = useMemo(() => {
+    return allQuestions.filter((q) => (q.stage || 1) === selectedStage);
+  }, [allQuestions, selectedStage]);
+
+  const questions = useMemo(() => {
+    if (stagePool.length === 0) return [];
+    const shuffled = seededShuffle(stagePool, quizSeed + selectedStage * 97);
+    return shuffled.slice(0, Math.min(questionsPerRound, shuffled.length));
+  }, [stagePool, quizSeed, selectedStage, questionsPerRound]);
+
+  const activeStageMeta = stages.find((s) => s.stage === selectedStage) || stages[0];
 
   const currentQuestion = questions[currentIdx] || null;
   const isCurrentAnswered = currentQuestion ? answers[currentQuestion.id] !== undefined : false;
@@ -420,8 +523,30 @@ export default function PythonQuizPage() {
     }
   };
 
+  // Replay the exact same 20 questions
   const handleResetQuiz = () => {
     stopVoiceover();
+    setAnswers({});
+    setTimedOutIds({});
+    setQuestionTimers({});
+    setCurrentIdx(0);
+    setStreak(0);
+    setQuizCompleted(false);
+    setQuizStarted(true);
+    setCopiedScore(false);
+    if (bgAudioRef.current) {
+      bgAudioRef.current.currentTime = 0;
+    }
+    tryPlayBackgroundMusic();
+  };
+
+  // Load a brand-new set of 20 questions (different seed) without changing stage unless specified
+  const handleTakeAnotherQuiz = (targetStage?: number) => {
+    stopVoiceover();
+    if (targetStage !== undefined) {
+      setSelectedStage(targetStage);
+    }
+    setQuizSeed(generateRandomSeed());
     setAnswers({});
     setTimedOutIds({});
     setQuestionTimers({});
@@ -446,12 +571,15 @@ export default function PythonQuizPage() {
     });
   };
 
+  const getShareableQuizUrl = () =>
+    `https://miratymz-python-academy.vercel.app/quiz?stage=${selectedStage}&seed=${quizSeed}`;
+
   const handleShareChallenge = async () => {
-    const url = 'https://miratymz-python-academy.vercel.app/quiz';
-    const text = `Think you know Python? Take the MiraTymz Python Poll Challenge and see your score!\n${url}`;
+    const url = getShareableQuizUrl();
+    const text = `Think you know Python? Take Stage ${selectedStage} of the MiraTymz Python Challenge (same ${questions.length} questions!) and try to beat my score:\n${url}`;
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
-        await navigator.share({ title: 'MiraTymz Python Challenge', text, url });
+        await navigator.share({ title: `MiraTymz Python Challenge (Stage ${selectedStage})`, text, url });
         return;
       } catch {}
     }
@@ -462,12 +590,12 @@ export default function PythonQuizPage() {
 
   const handleShareScore = async () => {
     const rank = getRankBadge();
-    const url = 'https://miratymz-python-academy.vercel.app/quiz';
+    const url = getShareableQuizUrl();
     const formattedScore =
-      `🏆 MiraTymz Python Challenge Result!\n` +
+      `🏆 MiraTymz Python Challenge Result (Stage ${selectedStage})!\n` +
       `Score: ${earnedPoints}/${totalPossiblePoints} pts (${scorePercent}%)\n` +
       `Rank: ${rank.title} (${correctCount}/${questions.length} correct)\n\n` +
-      `Think you can beat my score? Try it here:\n${url}`;
+      `Play this exact same ${questions.length}-question challenge here:\n${url}`;
 
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
@@ -503,7 +631,7 @@ export default function PythonQuizPage() {
         <div className="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 text-center space-y-3">
           <div className="inline-flex items-center gap-2 bg-emerald-950/90 border border-emerald-500/40 px-3.5 py-1.5 rounded-full text-xs font-bold text-emerald-300">
             <Sparkles className="w-3.5 h-3.5 text-gold-400" />
-            <span>MIRATYMZ TIMED PYTHON CHALLENGE</span>
+            <span>MIRATYMZ TIMED PYTHON CHALLENGE &bull; STAGE {selectedStage}</span>
           </div>
 
           <div>
@@ -590,11 +718,12 @@ export default function PythonQuizPage() {
               {quizStarted && (
                 <button
                   type="button"
-                  onClick={handleResetQuiz}
-                  className="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-3 py-2 rounded-xl transition inline-flex items-center gap-1.5"
+                  onClick={() => handleTakeAnotherQuiz()}
+                  className="bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-2 rounded-xl transition inline-flex items-center gap-1.5"
+                  title="Load a fresh set of 20 questions"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Restart</span>
+                  <Shuffle className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">New Quiz</span>
                 </button>
               )}
             </div>
@@ -602,19 +731,19 @@ export default function PythonQuizPage() {
         </div>
       </section>
 
-      {/* Main Quiz Arena: Loading -> Start Lobby -> Question Card -> Confetti Finale */}
+      {/* Main Quiz Arena: Loading -> Stage Lobby -> Question Card -> Confetti Finale */}
       <section className="relative z-30 max-w-2xl mx-auto px-4 sm:px-6 py-8">
         {loading ? (
           <div className="flex flex-col items-center justify-center py-20 text-slate-500 gap-2">
             <Loader2 className="w-7 h-7 animate-spin text-brand-700" />
-            <span className="text-sm font-bold">Loading Python Challenge...</span>
+            <span className="text-sm font-bold">Loading 4-Stage Python Arena...</span>
           </div>
         ) : questions.length === 0 ? (
           <div className="bg-white border border-slate-200 rounded-3xl p-10 text-center text-sm text-slate-500">
-            No quiz questions available right now.
+            No quiz questions available for this stage right now.
           </div>
         ) : !quizStarted ? (
-          /* DEDICATED START LOBBY CARD */
+          /* DEDICATED 4-STAGE START LOBBY CARD */
           <div className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-300">
             <div className="bg-gradient-to-r from-brand-950 via-slate-900 to-emerald-950 p-6 sm:p-8 text-white text-center space-y-3">
               <div
@@ -626,18 +755,58 @@ export default function PythonQuizPage() {
                 <Zap className="w-9 h-9" />
               </div>
               <h2 className="text-2xl sm:text-3xl font-black tracking-tight">
-                Ready to Play?
+                Choose Your Stage &amp; Play
               </h2>
               <p className="text-xs sm:text-sm text-slate-300 max-w-md mx-auto leading-relaxed">
-                Test your Python instincts across <strong>{questions.length}</strong> timed questions. Beat the clock, build a streak, and share your score!
+                Each stage holds <strong>50+</strong> Python challenges. Every round picks{' '}
+                <strong>{questions.length}</strong> questions—beat the clock or share this exact quiz with friends!
               </p>
             </div>
 
-            <div className="p-6 sm:p-8 space-y-6">
+            <div className="p-5 sm:p-8 space-y-5">
+              {/* 4-Stage Selector Grid */}
+              <div className="space-y-2">
+                <div className="text-xs font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                  <Layers className="w-3.5 h-3.5 text-brand-700" />
+                  <span>Select Difficulty Stage</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {stages.map((st) => {
+                    const countInStage = allQuestions.filter((q) => (q.stage || 1) === st.stage).length;
+                    const isSelected = selectedStage === st.stage;
+                    return (
+                      <button
+                        key={st.stage}
+                        type="button"
+                        onClick={() => setSelectedStage(st.stage)}
+                        className={`text-left p-3.5 rounded-2xl border-2 transition-all ${
+                          isSelected
+                            ? 'border-emerald-600 bg-emerald-50/90 shadow-md ring-2 ring-emerald-500/20'
+                            : 'border-slate-200 bg-slate-50/70 hover:border-brand-300 hover:bg-white'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <span
+                            className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
+                              isSelected ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700'
+                            }`}
+                          >
+                            {st.level}
+                          </span>
+                          <span className="text-[11px] font-bold text-slate-500">{countInStage} Qs Bank</span>
+                        </div>
+                        <div className="text-xs sm:text-sm font-black text-slate-900">{st.title}</div>
+                        <div className="text-[11px] text-slate-600 mt-0.5 line-clamp-1">{st.subtitle}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="grid grid-cols-3 gap-3 text-center">
                 <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3">
-                  <span className="text-[11px] font-bold text-slate-500 block">Questions</span>
-                  <strong className="text-lg font-black text-brand-900">{questions.length}</strong>
+                  <span className="text-[11px] font-bold text-slate-500 block">This Round</span>
+                  <strong className="text-lg font-black text-brand-900">{questions.length} Qs</strong>
                 </div>
                 <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3">
                   <span className="text-[11px] font-bold text-slate-500 block">Timer / Q</span>
@@ -653,7 +822,7 @@ export default function PythonQuizPage() {
                 <Music className="w-4 h-4 text-emerald-600 shrink-0" />
                 <span>
                   {musicPlaying
-                    ? 'Game soundtrack playing! Click Start below to begin the timer.'
+                    ? `Game soundtrack playing! Ready for ${activeStageMeta?.title}.`
                     : 'Includes your upbeat quiz soundtrack, sound effects, and congratulatory voiceover!'}
                 </span>
               </div>
@@ -664,7 +833,7 @@ export default function PythonQuizPage() {
                 className="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-600 via-brand-700 to-emerald-600 hover:brightness-110 text-white font-black text-base sm:text-lg shadow-xl hover:shadow-emerald-500/30 transition-all flex items-center justify-center gap-2.5 animate-beat-pulse"
               >
                 <Play className="w-5 h-5 fill-current" />
-                <span>Start Python Challenge</span>
+                <span>Start Stage {selectedStage} Challenge</span>
               </button>
             </div>
           </div>
@@ -677,16 +846,14 @@ export default function PythonQuizPage() {
 
             <div className="space-y-1.5">
               <span className={`text-xs font-black uppercase tracking-widest ${rank.color}`}>
-                {rank.headline} &bull; {rank.title}
+                Stage {selectedStage} &bull; {rank.headline} &bull; {rank.title}
               </span>
               <h2 className="text-3xl sm:text-4xl font-black text-white">
                 {earnedPoints} / {totalPossiblePoints} Points ({scorePercent}%)
               </h2>
               <p className="text-xs sm:text-sm text-slate-300 max-w-md mx-auto leading-relaxed">
                 {answeredCount === 0 ? (
-                  <>
-                    You stepped into the arena! {rank.msg}
-                  </>
+                  <>You stepped into the arena! {rank.msg}</>
                 ) : (
                   <>
                     You answered <strong>{correctCount} of {questions.length}</strong> questions correctly. {rank.msg}
@@ -713,25 +880,57 @@ export default function PythonQuizPage() {
               </div>
             </div>
 
-            {/* Share My Score + Play Again */}
-            <div className="flex flex-col sm:flex-row gap-2.5 justify-center">
+            {/* Share My Score + Take Another Quiz + Replay Same Quiz */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <button
                 type="button"
                 onClick={handleShareScore}
-                className="bg-emerald-500 hover:bg-emerald-400 text-brand-950 font-black text-xs sm:text-sm px-5 py-3.5 rounded-xl shadow-lg transition inline-flex items-center justify-center gap-2"
+                className="bg-emerald-500 hover:bg-emerald-400 text-brand-950 font-black text-xs sm:text-sm px-4 py-3.5 rounded-xl shadow-lg transition inline-flex items-center justify-center gap-2"
               >
                 {copiedScore ? <Check className="w-4 h-4" /> : <Share2 className="w-4 h-4" />}
-                <span>{copiedScore ? 'Formatted Score Copied!' : 'Share My Score'}</span>
+                <span>{copiedScore ? 'Score Copied!' : 'Share My Score'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleTakeAnotherQuiz()}
+                className="bg-gold-500 hover:bg-gold-400 text-brand-950 font-black text-xs sm:text-sm px-4 py-3.5 rounded-xl shadow-lg transition inline-flex items-center justify-center gap-2"
+              >
+                <Shuffle className="w-4 h-4" />
+                <span>Take Another Quiz</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleResetQuiz}
-                className="bg-white/10 hover:bg-white/15 border border-white/20 text-white font-bold text-xs sm:text-sm px-5 py-3.5 rounded-xl transition inline-flex items-center justify-center gap-2"
+                className="bg-white/10 hover:bg-white/15 border border-white/20 text-white font-bold text-xs sm:text-sm px-4 py-3.5 rounded-xl transition inline-flex items-center justify-center gap-2"
               >
                 <RotateCcw className="w-4 h-4" />
-                <span>Play Again</span>
+                <span>Replay Same Set</span>
               </button>
+            </div>
+
+            {/* Quick Stage Switcher */}
+            <div className="pt-3 border-t border-white/10 space-y-2">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Try Another Stage
+              </div>
+              <div className="flex flex-wrap justify-center gap-2">
+                {stages.map((st) => (
+                  <button
+                    key={st.stage}
+                    type="button"
+                    onClick={() => handleTakeAnotherQuiz(st.stage)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition ${
+                      selectedStage === st.stage
+                        ? 'bg-emerald-500/20 border border-emerald-400 text-emerald-300'
+                        : 'bg-white/10 hover:bg-white/20 text-slate-200'
+                    }`}
+                  >
+                    Stage {st.stage}: {st.level}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* Conversion Hook */}
@@ -753,7 +952,7 @@ export default function PythonQuizPage() {
             </div>
           </div>
         ) : currentQuestion ? (
-          /* SINGLE TIMED QUESTION CARD WITH BEAT-DANCING HUD & CODE SYNTAX HIGHLIGHTING */
+          /* SINGLE TIMED QUESTION CARD WITH BEAT-DANCING HUD & CODE SYNTAX HIGHLIGHTING ON QUESTIONS */
           <div
             key={currentQuestion.id}
             className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-xl animate-in fade-in slide-in-from-bottom-3 duration-300"
@@ -774,7 +973,7 @@ export default function PythonQuizPage() {
                   </span>
                   <span className="inline-flex items-center gap-1.5 bg-white/10 border border-white/15 text-gold-300 text-xs font-bold px-3 py-1.5 rounded-xl">
                     <Code2 className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>{currentQuestion.topic}</span>
+                    <span>Stage {selectedStage} &bull; {currentQuestion.topic}</span>
                   </span>
                 </div>
 
@@ -836,7 +1035,7 @@ export default function PythonQuizPage() {
                 {renderQuizTextWithCode(currentQuestion.question)}
               </div>
 
-              {/* Poll Options */}
+              {/* Uniform Poll Options (No special code formatting so answers aren't hinted) */}
               <div className="space-y-2.5">
                 {currentQuestion.options.map((opt, oIdx) => {
                   const picked = answers[currentQuestion.id];
@@ -935,14 +1134,14 @@ export default function PythonQuizPage() {
                   <span>Previous</span>
                 </button>
 
-                {/* Question Dots */}
-                <div className="hidden sm:flex items-center gap-1.5">
+                {/* Compact Progress Indicator */}
+                <div className="hidden sm:flex items-center gap-1 flex-wrap justify-center max-w-[220px]">
                   {questions.map((q, idx) => (
                     <button
                       key={q.id}
                       type="button"
                       onClick={() => setCurrentIdx(idx)}
-                      className={`w-2.5 h-2.5 rounded-full transition ${
+                      className={`w-2 h-2 rounded-full transition ${
                         idx === currentIdx
                           ? 'bg-brand-800 scale-125 ring-2 ring-brand-300'
                           : answers[q.id] === q.correct_index
