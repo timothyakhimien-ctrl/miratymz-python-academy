@@ -1038,27 +1038,45 @@ export default function AdminPage() {
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
-                  {[
-                    {
-                      label: 'Total Page Views',
-                      val: Object.values(growthSummary.analytics?.page_views || {}).reduce(
-                        (a: number, b: any) => a + Number(b || 0),
-                        0
-                      ),
-                    },
-                    { label: 'Returning Visitors', val: growthSummary.analytics?.returning_visitors || 0 },
-                    { label: 'Hero IDE Runs', val: growthSummary.analytics?.ide_runs || 0 },
-                    { label: 'Quiz Starts', val: growthSummary.analytics?.quiz_starts || 0 },
-                    { label: 'Quiz Completions', val: growthSummary.analytics?.quiz_completions || 0 },
-                    { label: 'Quiz Shares', val: growthSummary.analytics?.quiz_shares || 0 },
-                    { label: 'Reg Starts', val: growthSummary.analytics?.registration_starts || 0 },
-                    { label: 'Referral Clicks', val: growthSummary.analytics?.referral_clicks || 0 },
-                  ].map((item) => (
-                    <div key={item.label} className="bg-slate-50 border border-slate-200 rounded-2xl p-3">
-                      <span className="text-[10px] font-bold uppercase text-slate-500 block">{item.label}</span>
-                      <span className="text-xl font-black text-slate-900 mt-0.5 block">{item.val}</span>
-                    </div>
-                  ))}
+                  {(() => {
+                    const a = growthSummary.analytics || {};
+                    const totalViews = Object.values(a.page_views || {}).reduce(
+                      (sum: number, v: any) => sum + Number(v || 0),
+                      0
+                    );
+                    const quizConv = a.quiz_starts > 0 ? Math.round((a.quiz_completions / a.quiz_starts) * 100) : 0;
+                    const regConv = a.registration_starts > 0 ? Math.round((stats.total / a.registration_starts) * 100) : 0;
+                    const refPaidRate =
+                      growthSummary.total_attributions > 0
+                        ? Math.round(
+                            ((growthSummary.ambassadors || []).reduce(
+                              (s: number, amb: any) => s + Number(amb.verified_enrolments || 0),
+                              0
+                            ) /
+                              growthSummary.total_attributions) *
+                              100
+                          )
+                        : 0;
+                    return [
+                      { label: 'Total Page Views', val: totalViews },
+                      { label: 'Returning Visitors', val: a.returning_visitors || 0 },
+                      { label: 'Hero IDE Runs', val: a.ide_runs || 0 },
+                      { label: 'Mini-Lesson Passes', val: a.mini_lesson_passes || 0 },
+                      { label: 'Quiz Starts', val: a.quiz_starts || 0 },
+                      { label: 'Quiz Completion %', val: `${quizConv}%` },
+                      { label: 'Quiz Shares', val: a.quiz_shares || 0 },
+                      { label: 'Daily / Weekly Plays', val: `${a.daily_plays || 0} / ${a.weekly_plays || 0}` },
+                      { label: 'Reg Starts', val: a.registration_starts || 0 },
+                      { label: 'Reg Completion %', val: `${Math.min(100, regConv)}%` },
+                      { label: 'Referral Clicks', val: a.referral_clicks || 0 },
+                      { label: 'Referral-to-Paid %', val: `${refPaidRate}%` },
+                    ].map((item) => (
+                      <div key={item.label} className="bg-slate-50 border border-slate-200 rounded-2xl p-3">
+                        <span className="text-[10px] font-bold uppercase text-slate-500 block">{item.label}</span>
+                        <span className="text-xl font-black text-slate-900 mt-0.5 block">{item.val}</span>
+                      </div>
+                    ));
+                  })()}
                 </div>
               </div>
 
@@ -1120,15 +1138,68 @@ export default function AdminPage() {
                               {amb.tier?.title} &bull; {amb.clicks} clicks &bull; {amb.quiz_plays} quiz plays
                             </div>
                           </div>
-                          <div className="text-right shrink-0">
-                            <div className="font-black text-emerald-700">{amb.verified_enrolments} Paid</div>
-                            <div className="text-[10px] text-slate-500">{amb.registrations} signups</div>
+                          <div className="text-right shrink-0 flex items-center gap-2">
+                            <div>
+                              <div className="font-black text-emerald-700">{amb.verified_enrolments} Paid</div>
+                              <div className="text-[10px] text-slate-500">{amb.registrations} signups</div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const nextStatus = amb.reward_status === 'Rewarded' ? 'Eligible' : 'Rewarded';
+                                await fetch('/api/growth/admin/ambassador-reward', {
+                                  method: 'POST',
+                                  headers: {
+                                    'Content-Type': 'application/json',
+                                    Authorization: `Bearer ${token}`,
+                                  },
+                                  body: JSON.stringify({
+                                    code: amb.code,
+                                    reward_status: nextStatus,
+                                    reward_note:
+                                      nextStatus === 'Rewarded' ? 'Verified & Rewarded by Admin' : 'Eligible for perk',
+                                  }),
+                                });
+                                fetchGrowthSummary();
+                                showToast(`Updated ${amb.code} reward status to ${nextStatus}.`);
+                              }}
+                              className={`text-[10px] font-black px-2.5 py-1.5 rounded-lg transition ${
+                                amb.reward_status === 'Rewarded'
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'bg-amber-100 hover:bg-amber-200 text-amber-900'
+                              }`}
+                            >
+                              {amb.reward_status === 'Rewarded' ? 'Rewarded ✓' : 'Mark Rewarded'}
+                            </button>
                           </div>
                         </div>
                       ))}
                     </div>
                   )}
                 </div>
+              </div>
+
+              {/* Captured Starter-Guide Leads */}
+              <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-3">
+                <h4 className="text-sm font-black text-slate-900">
+                  Starter Guide &amp; Syllabus Leads ({(growthSummary.leads || []).length})
+                </h4>
+                {(growthSummary.leads || []).length === 0 ? (
+                  <p className="text-xs text-slate-400 italic">No starter guide leads captured yet.</p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-60 overflow-y-auto">
+                    {(growthSummary.leads || []).map((lead: any) => (
+                      <div key={lead.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-0.5">
+                        <div className="font-black text-slate-900">{lead.name}</div>
+                        <div className="text-brand-800 font-semibold">{lead.contact}</div>
+                        <div className="text-[10px] text-slate-500">
+                          {lead.ref_code ? `Ref: ${lead.ref_code} • ` : ''}
+                          {new Date(lead.created_at).toLocaleDateString()}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}

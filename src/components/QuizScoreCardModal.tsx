@@ -81,11 +81,25 @@ export default function QuizScoreCardModal({
     ctx.font = '600 22px system-ui, -apple-system, sans-serif';
     ctx.fillText(stageLabel.toUpperCase(), W / 2, 175);
 
+    // Helper for broad mobile/Safari/Android WebView compatibility (avoids ctx.roundRect errors)
+    const fillRoundRect = (x: number, y: number, w: number, h: number, r: number) => {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+      ctx.fill();
+    };
+
     // Rank badge pill
     ctx.fillStyle = '#facc15';
-    ctx.beginPath();
-    ctx.roundRect(W / 2 - 220, 225, 440, 62, 31);
-    ctx.fill();
+    fillRoundRect(W / 2 - 220, 225, 440, 62, 31);
     ctx.fillStyle = '#022c22';
     ctx.font = '900 28px system-ui, -apple-system, sans-serif';
     ctx.fillText(rankTitle.toUpperCase(), W / 2, 266);
@@ -113,9 +127,7 @@ export default function QuizScoreCardModal({
 
     // Stats Box
     ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
-    ctx.beginPath();
-    ctx.roundRect(110, 815, W - 220, 170, 28);
-    ctx.fill();
+    fillRoundRect(110, 815, W - 220, 170, 28);
 
     ctx.fillStyle = '#34d399';
     ctx.font = '900 44px system-ui, -apple-system, sans-serif';

@@ -3,9 +3,11 @@ import { verifyAdminRequest } from '@/lib/adminAuth';
 import {
   getGrowthState,
   saveGrowthState,
+  withGrowthLock,
   sanitizeAmbassadorCode,
   getAmbassadorTier,
   getTodayDateKey,
+  getCurrentWeekKey,
 } from '@/lib/growthStore';
 
 export const dynamic = 'force-dynamic';
@@ -21,69 +23,84 @@ async function handleRequest(request: Request, context: { params: { path: string
     if (method === 'POST' && subpath === 'track') {
       const body = await request.json();
       const event = String(body.event || '');
-      const state = await getGrowthState();
-      const a = state.analytics;
 
-      if (event === 'page_view') {
-        const route = String(body.route || '/').slice(0, 60);
-        a.page_views[route] = (a.page_views[route] || 0) + 1;
-        if (body.returning) a.returning_visitors += 1;
-      } else if (event === 'ide_run') {
-        a.ide_runs += 1;
-      } else if (event === 'quiz_start') {
-        a.quiz_starts += 1;
-        if (body.mode === 'daily') {
-          a.daily_plays += 1;
-        } else if (body.stage) {
-          const st = String(body.stage);
-          a.stage_plays[st] = (a.stage_plays[st] || 0) + 1;
-        }
-      } else if (event === 'quiz_complete') {
-        a.quiz_completions += 1;
-        if (Array.isArray(body.missed_topics)) {
-          for (const t of body.missed_topics.slice(0, 20)) {
-            const topic = String(t || '').trim();
-            if (topic) {
-              a.topic_misses[topic] = (a.topic_misses[topic] || 0) + 1;
+      await withGrowthLock(async () => {
+        const state = await getGrowthState();
+        const a = state.analytics;
+
+        if (event === 'page_view') {
+          const route = String(body.route || '/').slice(0, 60);
+          a.page_views[route] = (a.page_views[route] || 0) + 1;
+          if (body.returning) a.returning_visitors += 1;
+        } else if (event === 'ide_run') {
+          a.ide_runs += 1;
+        } else if (event === 'mini_lesson_pass') {
+          a.mini_lesson_passes += 1;
+        } else if (event === 'quiz_start') {
+          a.quiz_starts += 1;
+          if (body.mode === 'daily') {
+            a.daily_plays += 1;
+          } else if (body.mode === 'weekly') {
+            a.weekly_plays += 1;
+          } else if (body.stage) {
+            const st = String(body.stage);
+            a.stage_plays[st] = (a.stage_plays[st] || 0) + 1;
+          }
+        } else if (event === 'quiz_complete') {
+          a.quiz_completions += 1;
+          if (Array.isArray(body.missed_topics)) {
+            for (const t of body.missed_topics.slice(0, 20)) {
+              const topic = String(t || '').trim();
+              if (topic) {
+                a.topic_misses[topic] = (a.topic_misses[topic] || 0) + 1;
+              }
+            }
+          }
+          if (body.ref_code) {
+            const code = sanitizeAmbassadorCode(String(body.ref_code));
+            if (code && state.ambassadors[code]) {
+              state.ambassadors[code].quiz_plays += 1;
+            }
+          }
+        } else if (event === 'quiz_share') {
+          a.quiz_shares += 1;
+        } else if (event === 'registration_start') {
+          a.registration_starts += 1;
+        } else if (event === 'referral_click') {
+          const code = sanitizeAmbassadorCode(String(body.ref_code || ''));
+          if (code) {
+            a.referral_clicks += 1;
+            if (state.ambassadors[code]) {
+              state.ambassadors[code].clicks += 1;
             }
           }
         }
-        if (body.ref_code) {
-          const code = sanitizeAmbassadorCode(String(body.ref_code));
-          if (code && state.ambassadors[code]) {
-            state.ambassadors[code].quiz_plays += 1;
-          }
-        }
-      } else if (event === 'quiz_share') {
-        a.quiz_shares += 1;
-      } else if (event === 'registration_start') {
-        a.registration_starts += 1;
-      } else if (event === 'referral_click') {
-        const code = sanitizeAmbassadorCode(String(body.ref_code || ''));
-        if (code) {
-          a.referral_clicks += 1;
-          if (state.ambassadors[code]) {
-            state.ambassadors[code].clicks += 1;
-          }
-        }
-      }
 
-      await saveGrowthState(state);
+        await saveGrowthState(state);
+      });
+
       return NextResponse.json({ success: true });
     }
 
-    // 2. PUBLIC DAILY CHALLENGE LEADERBOARD: GET/POST /api/growth/daily
-    if (subpath === 'daily') {
-      const todayKey = getTodayDateKey();
-      const state = await getGrowthState();
+    // 2. PUBLIC DAILY & WEEKLY LEADERBOARDS: GET/POST /api/growth/daily or /api/growth/weekly
+    if (subpath === 'daily' || subpath === 'weekly') {
+      const isWeekly = subpath === 'weekly';
+      const periodKey = isWeekly ? getCurrentWeekKey() : getTodayDateKey();
 
       if (method === 'GET') {
-        const entries = state.daily_leaderboard
-          .filter((e) => e.date_key === todayKey)
+        const state = await getGrowthState();
+        const list = isWeekly ? state.weekly_leaderboard : state.daily_leaderboard;
+        const entries = list
+          .filter((e) => e.date_key === periodKey)
           .sort((a, b) => b.score - a.score || b.percent - a.percent)
           .slice(0, 15);
         return NextResponse.json(
-          { success: true, date_key: todayKey, leaderboard: entries },
+          {
+            success: true,
+            date_key: periodKey,
+            leaderboard: entries,
+            weekly_config: isWeekly ? state.weekly_config : undefined,
+          },
           { headers: { 'Cache-Control': 'no-store' } }
         );
       }
@@ -95,36 +112,83 @@ async function handleRequest(request: Request, context: { params: { path: string
         const totalPoints = Math.max(1, Number(body.total_points) || 50);
         const percent = Math.min(100, Math.max(0, Math.round((score / totalPoints) * 100)));
 
-        state.daily_leaderboard.unshift({
-          id: `${todayKey}-${Date.now()}`,
-          date_key: todayKey,
-          player_name: playerName,
-          score,
-          total_points: totalPoints,
-          percent,
-          correct_count: Math.max(0, Number(body.correct_count) || 0),
-          total_questions: Math.max(1, Number(body.total_questions) || 5),
-          created_at: new Date().toISOString(),
+        const entries = await withGrowthLock(async () => {
+          const state = await getGrowthState();
+          const targetList = isWeekly ? state.weekly_leaderboard : state.daily_leaderboard;
+          targetList.unshift({
+            id: `${periodKey}-${Date.now()}`,
+            date_key: periodKey,
+            player_name: playerName,
+            score,
+            total_points: totalPoints,
+            percent,
+            correct_count: Math.max(0, Number(body.correct_count) || 0),
+            total_questions: Math.max(1, Number(body.total_questions) || 5),
+            created_at: new Date().toISOString(),
+          });
+          if (targetList.length > 150) {
+            if (isWeekly) state.weekly_leaderboard = targetList.slice(0, 150);
+            else state.daily_leaderboard = targetList.slice(0, 150);
+          }
+          await saveGrowthState(state);
+          return (isWeekly ? state.weekly_leaderboard : state.daily_leaderboard)
+            .filter((e) => e.date_key === periodKey)
+            .sort((a, b) => b.score - a.score || b.percent - a.percent)
+            .slice(0, 15);
         });
-        // Keep last 120 daily entries
-        if (state.daily_leaderboard.length > 120) {
-          state.daily_leaderboard = state.daily_leaderboard.slice(0, 120);
-        }
-        await saveGrowthState(state);
 
-        const entries = state.daily_leaderboard
-          .filter((e) => e.date_key === todayKey)
-          .sort((a, b) => b.score - a.score || b.percent - a.percent)
-          .slice(0, 15);
-        return NextResponse.json({ success: true, date_key: todayKey, leaderboard: entries });
+        return NextResponse.json({ success: true, date_key: periodKey, leaderboard: entries });
       }
     }
 
-    // 3. PUBLIC AMBASSADOR HUB: GET/POST /api/growth/ambassador
-    if (subpath === 'ambassador') {
-      const state = await getGrowthState();
+    // 3. PUBLIC LEAD CAPTURE (Free Python Starter Guide / Syllabus): POST /api/growth/lead
+    if (method === 'POST' && subpath === 'lead') {
+      const body = await request.json();
+      const name = String(body.name || '').trim().slice(0, 60);
+      const contact = String(body.contact || '').trim().slice(0, 80);
+      const interest = String(body.interest || 'Python 8-Week Mastery').trim().slice(0, 80);
+      const refCode = body.ref_code ? sanitizeAmbassadorCode(String(body.ref_code)) : undefined;
 
+      if (!name || !contact || contact.length < 5) {
+        return NextResponse.json({ error: 'Please enter your name and WhatsApp number or email.' }, { status: 400 });
+      }
+
+      await withGrowthLock(async () => {
+        const state = await getGrowthState();
+        const duplicate = state.leads.find((l) => l.contact.toLowerCase() === contact.toLowerCase());
+        if (!duplicate) {
+          state.leads.unshift({
+            id: `lead-${Date.now()}`,
+            name,
+            contact,
+            interest,
+            ref_code: refCode,
+            created_at: new Date().toISOString(),
+          });
+          if (state.leads.length > 200) state.leads = state.leads.slice(0, 200);
+          await saveGrowthState(state);
+        }
+      });
+
+      return NextResponse.json({
+        success: true,
+        message: 'Thank you! Your Python Starter Roadmap is unlocked below and our admissions desk can reach out with cohort updates.',
+      });
+    }
+
+    // 4. PUBLIC PORTAL EXTRAS (Class Schedule): GET /api/growth/schedule
+    if (method === 'GET' && subpath === 'schedule') {
+      const state = await getGrowthState();
+      return NextResponse.json(
+        { success: true, class_schedule: state.class_schedule },
+        { headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+
+    // 5. PUBLIC AMBASSADOR HUB: GET/POST /api/growth/ambassador
+    if (subpath === 'ambassador') {
       if (method === 'GET') {
+        const state = await getGrowthState();
         const url = new URL(request.url);
         const code = sanitizeAmbassadorCode(url.searchParams.get('code') || '');
         if (!code) {
@@ -149,30 +213,34 @@ async function handleRequest(request: Request, context: { params: { path: string
         const trackingId = body.tracking_id ? String(body.tracking_id).trim().toUpperCase() : undefined;
         let code = sanitizeAmbassadorCode(String(body.code || ''));
 
-        if (!code) {
-          const base = (name.replace(/[^A-Za-z]/g, '').slice(0, 4) || 'MIRA').toUpperCase();
-          const rand = Math.floor(100 + Math.random() * 899);
-          code = `MIRA-${base}${rand}`;
-        }
+        const amb = await withGrowthLock(async () => {
+          const state = await getGrowthState();
+          if (!code) {
+            const base = (name.replace(/[^A-Za-z]/g, '').slice(0, 4) || 'MIRA').toUpperCase();
+            const rand = Math.floor(100 + Math.random() * 899);
+            code = `MIRA-${base}${rand}`;
+          }
 
-        if (!state.ambassadors[code]) {
-          state.ambassadors[code] = {
-            code,
-            name: name || code,
-            tracking_id: trackingId,
-            clicks: 0,
-            quiz_plays: 0,
-            registrations: 0,
-            verified_enrolments: 0,
-            created_at: new Date().toISOString(),
-          };
-          await saveGrowthState(state);
-        } else if (name && state.ambassadors[code].name === code) {
-          state.ambassadors[code].name = name;
-          await saveGrowthState(state);
-        }
+          if (!state.ambassadors[code]) {
+            state.ambassadors[code] = {
+              code,
+              name: name || code,
+              tracking_id: trackingId,
+              clicks: 0,
+              quiz_plays: 0,
+              registrations: 0,
+              verified_enrolments: 0,
+              reward_status: 'None',
+              created_at: new Date().toISOString(),
+            };
+            await saveGrowthState(state);
+          } else if (name && state.ambassadors[code].name === code) {
+            state.ambassadors[code].name = name;
+            await saveGrowthState(state);
+          }
+          return state.ambassadors[code];
+        });
 
-        const amb = state.ambassadors[code];
         return NextResponse.json({
           success: true,
           ambassador: {
@@ -183,36 +251,107 @@ async function handleRequest(request: Request, context: { params: { path: string
       }
     }
 
-    // 4. ADMIN GROWTH INTELLIGENCE: GET /api/growth/admin/summary
-    if (method === 'GET' && subpath === 'admin/summary') {
+    // 6. ADMIN GROWTH INTELLIGENCE & MANAGEMENT: /api/growth/admin/*
+    if (pathParts[0] === 'admin') {
       if (!verifyAdminRequest(request)) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
       }
-      const state = await getGrowthState();
-      const ambassadors = Object.values(state.ambassadors)
-        .map((amb) => ({ ...amb, tier: getAmbassadorTier(amb.verified_enrolments) }))
-        .sort((a, b) => b.verified_enrolments - a.verified_enrolments || b.registrations - a.registrations || b.clicks - a.clicks)
-        .slice(0, 25);
 
-      const topMissedTopics = Object.entries(state.analytics.topic_misses || {})
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 8)
-        .map(([topic, misses]) => ({ topic, misses }));
+      if (method === 'GET' && subpath === 'admin/summary') {
+        const state = await getGrowthState();
+        const ambassadors = Object.values(state.ambassadors)
+          .map((amb) => ({ ...amb, tier: getAmbassadorTier(amb.verified_enrolments) }))
+          .sort((a, b) => b.verified_enrolments - a.verified_enrolments || b.registrations - a.registrations || b.clicks - a.clicks)
+          .slice(0, 30);
 
-      const todayKey = getTodayDateKey();
-      const todayDailyCount = state.daily_leaderboard.filter((e) => e.date_key === todayKey).length;
+        const topMissedTopics = Object.entries(state.analytics.topic_misses || {})
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 8)
+          .map(([topic, misses]) => ({ topic, misses }));
 
-      return NextResponse.json(
-        {
-          success: true,
-          analytics: state.analytics,
-          ambassadors,
-          top_missed_topics: topMissedTopics,
-          today_daily_entries: todayDailyCount,
-          total_attributions: Object.keys(state.referral_attributions).length,
-        },
-        { headers: { 'Cache-Control': 'no-store' } }
-      );
+        const todayKey = getTodayDateKey();
+        const weekKey = getCurrentWeekKey();
+        const todayDailyCount = state.daily_leaderboard.filter((e) => e.date_key === todayKey).length;
+        const weekCompCount = state.weekly_leaderboard.filter((e) => e.date_key === weekKey).length;
+
+        return NextResponse.json(
+          {
+            success: true,
+            analytics: state.analytics,
+            ambassadors,
+            top_missed_topics: topMissedTopics,
+            today_daily_entries: todayDailyCount,
+            weekly_competition_entries: weekCompCount,
+            weekly_config: state.weekly_config,
+            leads: state.leads.slice(0, 50),
+            class_schedule: state.class_schedule,
+            total_attributions: Object.keys(state.referral_attributions).length,
+          },
+          { headers: { 'Cache-Control': 'no-store' } }
+        );
+      }
+
+      // Admin: update Ambassador reward status
+      if (method === 'POST' && subpath === 'admin/ambassador-reward') {
+        const body = await request.json();
+        const code = sanitizeAmbassadorCode(String(body.code || ''));
+        const rewardStatus = body.reward_status === 'Rewarded' ? 'Rewarded' : body.reward_status === 'Eligible' ? 'Eligible' : 'None';
+        const rewardNote = String(body.reward_note || '').trim().slice(0, 120);
+
+        await withGrowthLock(async () => {
+          const state = await getGrowthState();
+          if (state.ambassadors[code]) {
+            state.ambassadors[code].reward_status = rewardStatus;
+            state.ambassadors[code].reward_note = rewardNote;
+            await saveGrowthState(state);
+          }
+        });
+        return NextResponse.json({ success: true, message: `Updated reward status for ${code}.` });
+      }
+
+      // Admin: update Weekly Competition config or reset Daily/Weekly leaderboard
+      if (method === 'POST' && subpath === 'admin/competition') {
+        const body = await request.json();
+        await withGrowthLock(async () => {
+          const state = await getGrowthState();
+          if (body.action === 'reset_daily') {
+            const todayKey = getTodayDateKey();
+            state.daily_leaderboard = state.daily_leaderboard.filter((e) => e.date_key !== todayKey);
+          } else if (body.action === 'reset_weekly') {
+            const weekKey = getCurrentWeekKey();
+            state.weekly_leaderboard = state.weekly_leaderboard.filter((e) => e.date_key !== weekKey);
+          } else if (body.weekly_config) {
+            state.weekly_config = {
+              week_key: getCurrentWeekKey(),
+              title: String(body.weekly_config.title || 'Weekly Python Mastery Cup').trim(),
+              subtitle: String(body.weekly_config.subtitle || '').trim(),
+              stage: Number(body.weekly_config.stage) || 0,
+            };
+          }
+          await saveGrowthState(state);
+        });
+        return NextResponse.json({ success: true, message: 'Competition settings updated!' });
+      }
+
+      // Admin: save Upcoming Class Schedule for /portal
+      if (method === 'POST' && subpath === 'admin/schedule') {
+        const body = await request.json();
+        if (!Array.isArray(body.class_schedule)) {
+          return NextResponse.json({ error: 'Invalid schedule list.' }, { status: 400 });
+        }
+        await withGrowthLock(async () => {
+          const state = await getGrowthState();
+          state.class_schedule = body.class_schedule.slice(0, 8).map((s: any, i: number) => ({
+            id: String(s.id || `sched-${Date.now()}-${i}`),
+            title: String(s.title || 'Live Python Session').trim(),
+            week_label: String(s.week_label || 'All Weeks').trim(),
+            day_time: String(s.day_time || 'TBD').trim(),
+            mode: String(s.mode || 'Live Interactive').trim(),
+          }));
+          await saveGrowthState(state);
+        });
+        return NextResponse.json({ success: true, message: 'Upcoming class schedule synced to Student Portal!' });
+      }
     }
 
     return NextResponse.json({ error: 'Growth endpoint not found.' }, { status: 404 });

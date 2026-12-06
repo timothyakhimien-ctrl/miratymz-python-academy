@@ -63,17 +63,23 @@ export default function AdminLmsPanel({ token, onAuthExpired, showToast }: Admin
   const [editingQuizId, setEditingQuizId] = useState<number | null>(null);
   const [savingQuiz, setSavingQuiz] = useState(false);
 
+  // Weekly Competition & Portal Class Schedule Management
+  const [weeklyTitle, setWeeklyTitle] = useState('Weekly Python Mastery Cup');
+  const [classSchedule, setClassSchedule] = useState<any[]>([]);
+  const [savingGrowthCfg, setSavingGrowthCfg] = useState(false);
+
   const loadAllLmsData = async () => {
     setLoading(true);
     try {
       const headers = { Authorization: `Bearer ${token}` };
-      const [lRes, sRes, cRes, aRes, wRes, qRes] = await Promise.all([
+      const [lRes, sRes, cRes, aRes, wRes, qRes, gRes] = await Promise.all([
         fetch('/api/lms/admin/lessons', { headers, cache: 'no-store' }),
         fetch('/api/lms/admin/submissions', { headers, cache: 'no-store' }),
         fetch('/api/lms/courses', { cache: 'no-store' }),
         fetch('/api/lms/admin/announcements', { headers, cache: 'no-store' }),
         fetch('/api/lms/admin/waitlist', { headers, cache: 'no-store' }),
         fetch('/api/lms/admin/quiz', { headers, cache: 'no-store' }),
+        fetch('/api/growth/admin/summary', { headers, cache: 'no-store' }),
       ]);
 
       if ([lRes, sRes, aRes, wRes, qRes].some((r) => r.status === 401)) {
@@ -81,14 +87,21 @@ export default function AdminLmsPanel({ token, onAuthExpired, showToast }: Admin
         return;
       }
 
-      const [lData, sData, cData, aData, wData, qData] = await Promise.all([
+      const [lData, sData, cData, aData, wData, qData, gData] = await Promise.all([
         lRes.json(),
         sRes.json(),
         cRes.json(),
         aRes.json(),
         wRes.json(),
         qRes.json(),
+        gRes.json(),
       ]);
+      if (gRes.ok && gData.weekly_config?.title) {
+        setWeeklyTitle(gData.weekly_config.title);
+      }
+      if (gRes.ok && Array.isArray(gData.class_schedule)) {
+        setClassSchedule(gData.class_schedule);
+      }
 
       if (lData.lessons) {
         setLessons(lData.lessons);
@@ -812,6 +825,125 @@ export default function AdminLmsPanel({ token, onAuthExpired, showToast }: Admin
                 </div>
               </div>
 
+              {/* Upcoming Class Schedule Synced to Student Portal */}
+              <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-base font-black text-slate-900">
+                      Upcoming Live Class Schedule (Synced to /portal)
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Let approved students see upcoming live sessions &amp; mentor reviews on their Portal Dashboard.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setClassSchedule((prev) => [
+                        ...prev,
+                        {
+                          id: `sched-${Date.now()}`,
+                          title: 'New Live Python Session',
+                          week_label: 'Week 1–8',
+                          day_time: 'Saturdays • 4:00 PM WAT',
+                          mode: 'Live Interactive',
+                        },
+                      ])
+                    }
+                    className="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-2 rounded-xl inline-flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Session</span>
+                  </button>
+                </div>
+
+                <div className="space-y-2.5">
+                  {classSchedule.map((item, idx) => (
+                    <div key={item.id} className="grid grid-cols-1 sm:grid-cols-4 gap-2 bg-slate-50 p-3 rounded-2xl border border-slate-200">
+                      <input
+                        type="text"
+                        value={item.title}
+                        onChange={(e) =>
+                          setClassSchedule((prev) =>
+                            prev.map((x, i) => (i === idx ? { ...x, title: e.target.value } : x))
+                          )
+                        }
+                        placeholder="Session Title"
+                        className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                      />
+                      <input
+                        type="text"
+                        value={item.week_label}
+                        onChange={(e) =>
+                          setClassSchedule((prev) =>
+                            prev.map((x, i) => (i === idx ? { ...x, week_label: e.target.value } : x))
+                          )
+                        }
+                        placeholder="Week Label"
+                        className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                      />
+                      <input
+                        type="text"
+                        value={item.day_time}
+                        onChange={(e) =>
+                          setClassSchedule((prev) =>
+                            prev.map((x, i) => (i === idx ? { ...x, day_time: e.target.value } : x))
+                          )
+                        }
+                        placeholder="Day & Time"
+                        className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                      />
+                      <div className="flex gap-1.5">
+                        <input
+                          type="text"
+                          value={item.mode}
+                          onChange={(e) =>
+                            setClassSchedule((prev) =>
+                              prev.map((x, i) => (i === idx ? { ...x, mode: e.target.value } : x))
+                            )
+                          }
+                          placeholder="Mode"
+                          className="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setClassSchedule((prev) => prev.filter((_, i) => i !== idx))}
+                          className="text-red-500 hover:text-red-700 p-1.5"
+                          title="Remove session"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={savingGrowthCfg}
+                  onClick={async () => {
+                    setSavingGrowthCfg(true);
+                    try {
+                      const res = await fetch('/api/growth/admin/schedule', {
+                        method: 'POST',
+                        headers: {
+                          'Content-Type': 'application/json',
+                          Authorization: `Bearer ${token}`,
+                        },
+                        body: JSON.stringify({ class_schedule: classSchedule }),
+                      });
+                      const data = await res.json();
+                      if (res.ok) showToast(data.message || 'Class schedule saved!');
+                    } finally {
+                      setSavingGrowthCfg(false);
+                    }
+                  }}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl shadow transition"
+                >
+                  {savingGrowthCfg ? 'Saving...' : 'Save Class Schedule to /portal'}
+                </button>
+              </div>
+
               {/* Waitlist Signups */}
               <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
                 <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
@@ -890,6 +1022,74 @@ export default function AdminLmsPanel({ token, onAuthExpired, showToast }: Admin
                         {num} Qs
                       </button>
                     ))}
+                  </div>
+                </div>
+
+                {/* Daily & Weekly Competition Controls */}
+                <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex flex-1 items-center gap-2">
+                    <input
+                      type="text"
+                      value={weeklyTitle}
+                      onChange={(e) => setWeeklyTitle(e.target.value)}
+                      placeholder="Weekly Competition Title"
+                      className="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
+                    />
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await fetch('/api/growth/admin/competition', {
+                          method: 'POST',
+                          headers: {
+                            'Content-Type': 'application/json',
+                            Authorization: `Bearer ${token}`,
+                          },
+                          body: JSON.stringify({ weekly_config: { title: weeklyTitle } }),
+                        });
+                        if (res.ok) showToast('Weekly Competition title updated!');
+                      }}
+                      className="bg-brand-800 text-white text-xs font-bold px-3.5 py-2 rounded-xl"
+                    >
+                      Save Weekly Title
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!confirm("Reset today's Daily Leaderboard?")) return;
+                        const res = await fetch('/api/growth/admin/competition', {
+                          method: 'POST',
+                          headers: {
+                            'Content-Type': 'application/json',
+                            Authorization: `Bearer ${token}`,
+                          },
+                          body: JSON.stringify({ action: 'reset_daily' }),
+                        });
+                        if (res.ok) showToast("Today's Daily Leaderboard cleared.");
+                      }}
+                      className="bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-bold px-3 py-2 rounded-xl"
+                    >
+                      Reset Daily Board
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!confirm("Reset this week's Weekly Cup Leaderboard?")) return;
+                        const res = await fetch('/api/growth/admin/competition', {
+                          method: 'POST',
+                          headers: {
+                            'Content-Type': 'application/json',
+                            Authorization: `Bearer ${token}`,
+                          },
+                          body: JSON.stringify({ action: 'reset_weekly' }),
+                        });
+                        if (res.ok) showToast('Weekly Cup Leaderboard cleared.');
+                      }}
+                      className="bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold px-3 py-2 rounded-xl"
+                    >
+                      Reset Weekly Board
+                    </button>
                   </div>
                 </div>
               </div>

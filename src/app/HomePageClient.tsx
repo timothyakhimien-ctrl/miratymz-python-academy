@@ -112,6 +112,17 @@ export default function HomePageClient({
   const [lockedVideoModal, setLockedVideoModal] = useState<{ week: string; title: string } | null>(null);
   const [mouseGlow, setMouseGlow] = useState<{ x: number; y: number }>({ x: 50, y: 40 });
 
+  // Interactive 60-Second Mini-Lesson State
+  const [miniSelected, setMiniSelected] = useState<number | null>(null);
+  const [miniChecked, setMiniChecked] = useState(false);
+
+  // Free Starter Roadmap Lead Capture State
+  const [leadName, setLeadName] = useState('');
+  const [leadContact, setLeadContact] = useState('');
+  const [leadSaving, setLeadSaving] = useState(false);
+  const [leadSuccessMsg, setLeadSuccessMsg] = useState('');
+  const [leadErrorMsg, setLeadErrorMsg] = useState('');
+
   const handleSelectSnippet = (idx: number) => {
     setActiveSnippetIdx(idx);
     setHeroCode(HERO_SNIPPETS[idx].code);
@@ -1133,6 +1144,217 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
               <p className="text-xs text-slate-600 leading-relaxed">
                 Fetch live JSON data from REST APIs, automate tasks, and publish your capstone project to GitHub.
               </p>
+            </div>
+          </div>
+
+          {/* Student Voices / Cohort Testimonials */}
+          <div className="pt-4 border-t border-slate-100 grid grid-cols-1 md:grid-cols-3 gap-4">
+            {[
+              {
+                quote:
+                  'I started with zero coding background. The in-browser Python lab and weekly mentor feedback helped me write my first working Expense Tracker in Week 5.',
+                name: 'Precious O.',
+                track: 'UNIBEN Undergraduate',
+              },
+              {
+                quote:
+                  'Our school access code made Python super affordable. The video classroom made loops and OOP easy to follow even on my phone.',
+                name: 'Daniel E.',
+                track: 'Secondary School Scholar',
+              },
+              {
+                quote:
+                  'Taking the Python Quiz showed me I struggled with dictionaries. Joining the 8-week cohort turned my weak spots into my strongest skills.',
+                name: 'Tunde A.',
+                track: 'Career Switcher (General)',
+              },
+            ].map((t) => (
+              <div key={t.name} className="bg-emerald-50/50 border border-emerald-200/70 rounded-2xl p-4 space-y-2">
+                <p className="text-xs text-slate-700 italic leading-relaxed">&ldquo;{t.quote}&rdquo;</p>
+                <div className="text-[11px] font-black text-brand-900">
+                  {t.name} &bull; <span className="text-emerald-700 font-bold">{t.track}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ============================================================ */}
+      {/* 5A-2. INTERACTIVE 60-SECOND MINI-LESSON & TRACK COMPARISON   */}
+      {/* ============================================================ */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* Left: 60-Second Guided Mini-Lesson */}
+          <div className="lg:col-span-5 bg-slate-950 text-white rounded-3xl p-6 shadow-xl border border-slate-800 space-y-4">
+            <div className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-gold-400">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Free 60-Second Mini-Lesson</span>
+            </div>
+            <h3 className="text-lg font-black">Try Lesson 1: Variables &amp; Loops</h3>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Predict what this short Python snippet prints before enrolling:
+            </p>
+            <pre className="font-mono text-xs bg-slate-900 text-emerald-300 border border-slate-700 rounded-2xl p-4 overflow-x-auto">
+              <code>{`total = 0\nfor n in [2, 4, 6]:\n    total += n\nprint(total)`}</code>
+            </pre>
+            <div className="grid grid-cols-2 gap-2">
+              {['6', '10', '12', '24'].map((choice, idx) => (
+                <button
+                  key={choice}
+                  type="button"
+                  onClick={() => {
+                    setMiniSelected(idx);
+                    setMiniChecked(true);
+                    if (idx === 2) {
+                      fetch('/api/growth/track', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ event: 'mini_lesson_pass' }),
+                      }).catch(() => {});
+                    }
+                  }}
+                  className={`py-2.5 px-3 rounded-xl border text-xs font-extrabold transition ${
+                    miniChecked && idx === 2
+                      ? 'bg-emerald-600 border-emerald-400 text-white'
+                      : miniChecked && miniSelected === idx
+                      ? 'bg-red-600/80 border-red-400 text-white'
+                      : 'bg-slate-900 border-slate-700 text-slate-200 hover:border-emerald-500'
+                  }`}
+                >
+                  {choice}
+                </button>
+              ))}
+            </div>
+            {miniChecked && (
+              <div className="text-xs rounded-xl p-3 bg-white/10 border border-white/15">
+                {miniSelected === 2 ? (
+                  <span className="text-emerald-300 font-bold">
+                    Spot on! 2 + 4 + 6 = 12. Ready for more? Try the{' '}
+                    <Link href="/quiz" className="underline text-gold-400">
+                      full Python Quiz
+                    </Link>
+                    !
+                  </span>
+                ) : (
+                  <span className="text-amber-300 font-bold">
+                    Close! The loop adds 2 + 4 + 6 into total, printing 12. Our Week 2 lessons break this down step by step.
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Right: Clear Track Comparison + Free Starter Syllabus Capture */}
+          <div className="lg:col-span-7 bg-white border border-slate-200 rounded-3xl p-6 shadow-sm flex flex-col justify-between gap-6">
+            <div className="space-y-3">
+              <h3 className="text-lg font-black text-slate-900">Compare Enrollment Tracks</h3>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-slate-500">
+                      <th className="py-2 pr-3 font-extrabold">Feature</th>
+                      <th className="py-2 px-3 font-extrabold text-brand-800">UNIBEN</th>
+                      <th className="py-2 px-3 font-extrabold text-emerald-700">School Code</th>
+                      <th className="py-2 pl-3 font-extrabold text-slate-800">General</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-slate-700">
+                    <tr>
+                      <td className="py-2.5 pr-3 font-bold">8-Week Portal &amp; Videos</td>
+                      <td className="py-2.5 px-3 text-emerald-700 font-bold">Included</td>
+                      <td className="py-2.5 px-3 text-emerald-700 font-bold">Included</td>
+                      <td className="py-2.5 pl-3 text-emerald-700 font-bold">Included</td>
+                    </tr>
+                    <tr>
+                      <td className="py-2.5 pr-3 font-bold">In-Browser Python Lab</td>
+                      <td className="py-2.5 px-3">Full Access</td>
+                      <td className="py-2.5 px-3">Full Access</td>
+                      <td className="py-2.5 pl-3">Full Access</td>
+                    </tr>
+                    <tr>
+                      <td className="py-2.5 pr-3 font-bold">Special Subsidy</td>
+                      <td className="py-2.5 px-3">30% UNIBEN Offer</td>
+                      <td className="py-2.5 px-3">₦5,000 Partner Rate</td>
+                      <td className="py-2.5 pl-3">Standard Cohort</td>
+                    </tr>
+                    <tr>
+                      <td className="py-2.5 pr-3 font-bold">Certificate &amp; GitHub</td>
+                      <td className="py-2.5 px-3">Included</td>
+                      <td className="py-2.5 px-3">Included</td>
+                      <td className="py-2.5 pl-3">Included</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Free Starter Syllabus Lead Capture */}
+            <div className="bg-brand-50/70 border border-brand-200 rounded-2xl p-4 space-y-3">
+              <div>
+                <div className="text-xs font-black text-brand-950">Not ready to register yet?</div>
+                <p className="text-[11px] text-slate-600">
+                  Leave your name and WhatsApp/Email to unlock the Week 1–8 Starter Checklist &amp; get cohort reminders.
+                </p>
+              </div>
+              {leadSuccessMsg ? (
+                <div className="p-3 rounded-xl bg-emerald-100 border border-emerald-300 text-emerald-950 text-xs font-bold">
+                  {leadSuccessMsg}
+                </div>
+              ) : (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setLeadSaving(true);
+                    setLeadErrorMsg('');
+                    try {
+                      const refCode = typeof window !== 'undefined' ? localStorage.getItem('miratymz_ref') : undefined;
+                      const res = await fetch('/api/growth/lead', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          name: leadName.trim(),
+                          contact: leadContact.trim(),
+                          ref_code: refCode,
+                        }),
+                      });
+                      const data = await res.json();
+                      if (!res.ok) throw new Error(data.error || 'Could not save');
+                      setLeadSuccessMsg(data.message);
+                    } catch (err: any) {
+                      setLeadErrorMsg(err.message || 'Please check your input.');
+                    } finally {
+                      setLeadSaving(false);
+                    }
+                  }}
+                  className="flex flex-col sm:flex-row gap-2"
+                >
+                  <input
+                    type="text"
+                    required
+                    placeholder="Your Name"
+                    value={leadName}
+                    onChange={(e) => setLeadName(e.target.value)}
+                    className="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
+                  />
+                  <input
+                    type="text"
+                    required
+                    placeholder="WhatsApp No. or Email"
+                    value={leadContact}
+                    onChange={(e) => setLeadContact(e.target.value)}
+                    className="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
+                  />
+                  <button
+                    type="submit"
+                    disabled={leadSaving}
+                    className="bg-brand-800 hover:bg-brand-900 text-white font-extrabold text-xs px-4 py-2 rounded-xl transition shrink-0"
+                  >
+                    {leadSaving ? 'Saving...' : 'Get Starter Guide'}
+                  </button>
+                </form>
+              )}
+              {leadErrorMsg && <p className="text-[11px] text-red-600 font-bold">{leadErrorMsg}</p>}
             </div>
           </div>
         </div>

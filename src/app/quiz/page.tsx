@@ -31,6 +31,8 @@ import {
   BookOpen,
   ChevronDown,
   ChevronUp,
+  Swords,
+  Target,
 } from 'lucide-react';
 import ChristmasSnow, { isChristmasPeriod } from '@/components/ChristmasSnow';
 import ConfettiCelebration from '@/components/ConfettiCelebration';
@@ -55,7 +57,7 @@ interface StageMeta {
   badgeColor: string;
 }
 
-interface DailyLeaderboardEntry {
+interface LeaderboardEntry {
   id: string;
   player_name: string;
   score: number;
@@ -98,6 +100,7 @@ const DEFAULT_STAGES: StageMeta[] = [
 
 const SECONDS_PER_QUESTION = 30;
 const DAILY_QUESTION_COUNT = 5;
+const WEEKLY_QUESTION_COUNT = 10;
 
 function seededShuffle<T>(items: T[], seed: number): T[] {
   const arr = [...items];
@@ -127,6 +130,46 @@ function getDateSeed(dateKey: string): number {
     hash = Math.imul(hash, 16777619);
   }
   return Math.abs(hash) || 202612;
+}
+
+function getCurrentWeekKey(): string {
+  const now = new Date();
+  const start = new Date(now.getFullYear(), 0, 1);
+  const days = Math.floor((now.getTime() - start.getTime()) / 86400000);
+  const week = Math.ceil((days + start.getDay() + 1) / 7);
+  return `${now.getFullYear()}-W${String(week).padStart(2, '0')}`;
+}
+
+function getCurriculumAdviceForTopic(topic: string): { week: string; tip: string } {
+  const t = topic.toLowerCase();
+  if (t.includes('operator') || t.includes('string') || t.includes('variable') || t.includes('type') || t.includes('bool') || t.includes('syntax')) {
+    return {
+      week: 'Week 1: Python Fundamentals & Operators',
+      tip: 'Practice operator precedence (**, //, %) and string slicing step-by-step.',
+    };
+  }
+  if (t.includes('loop') || t.includes('control') || t.includes('flow') || t.includes('condition')) {
+    return {
+      week: 'Week 2: Control Flow & Loops',
+      tip: 'Trace loop iterations on paper and review break, continue, and range() boundaries.',
+    };
+  }
+  if (t.includes('function') || t.includes('scope') || t.includes('list') || t.includes('dict') || t.includes('tuple') || t.includes('set') || t.includes('comprehension')) {
+    return {
+      week: 'Week 3–4: Functions & Data Structures',
+      tip: 'Distinguish mutable lists/dicts from immutable tuples and practice return vs print.',
+    };
+  }
+  if (t.includes('oop') || t.includes('file') || t.includes('exception') || t.includes('dunder') || t.includes('inherit')) {
+    return {
+      week: 'Week 5–6: Files, Exceptions & OOP',
+      tip: 'Review class vs instance attributes, self, super(), and try/except/finally blocks.',
+    };
+  }
+  return {
+    week: 'Week 7–8: APIs, Generators & Mastery',
+    tip: 'Focus on memory references, closures, generators (yield), and REST API patterns.',
+  };
 }
 
 function renderQuizTextWithCode(text: string) {
@@ -194,10 +237,18 @@ export default function PythonQuizPage() {
   const [allQuestions, setAllQuestions] = useState<QuizQuestion[]>([]);
   const [stages, setStages] = useState<StageMeta[]>(DEFAULT_STAGES);
   const [questionsPerRound, setQuestionsPerRound] = useState<number>(20);
-  const [quizMode, setQuizMode] = useState<'stage' | 'daily'>('stage');
+  const [quizMode, setQuizMode] = useState<'stage' | 'daily' | 'weekly' | 'blitz'>('stage');
+  const [blitzType, setBlitzType] = useState<'output' | 'traps'>('output');
   const [selectedStage, setSelectedStage] = useState<number>(1);
   const [quizSeed, setQuizSeed] = useState<number>(202601);
   const [playerName, setPlayerName] = useState<string>('');
+
+  // Challenge-a-Friend incoming target
+  const [incomingChallenge, setIncomingChallenge] = useState<{ name: string; target: number } | null>(null);
+
+  // XP & Official Badges
+  const [practiceXp, setPracticeXp] = useState<number>(0);
+  const [officialBadges, setOfficialBadges] = useState<string[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [quizStarted, setQuizStarted] = useState(false);
@@ -212,12 +263,15 @@ export default function PythonQuizPage() {
   const [beatEnergy, setBeatEnergy] = useState(0);
   const [streak, setStreak] = useState(0);
 
-  // Daily Challenge & Leaderboard
+  // Daily & Weekly Leaderboards
   const todayKey = useMemo(() => new Date().toISOString().slice(0, 10), []);
-  const [dailyLeaderboard, setDailyLeaderboard] = useState<DailyLeaderboardEntry[]>([]);
+  const weekKey = useMemo(() => getCurrentWeekKey(), []);
+  const [dailyLeaderboard, setDailyLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [weeklyLeaderboard, setWeeklyLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [weeklyTitle, setWeeklyTitle] = useState('Weekly Python Mastery Cup');
   const [dailyAlreadyPlayed, setDailyAlreadyPlayed] = useState(false);
+  const [weeklyAlreadyPlayed, setWeeklyAlreadyPlayed] = useState(false);
 
-  // Score Card & Review
   const [showScoreCardModal, setShowScoreCardModal] = useState(false);
   const [showAnswerAnalysis, setShowAnswerAnalysis] = useState(false);
 
@@ -231,13 +285,12 @@ export default function PythonQuizPage() {
   const sourceConnectedRef = useRef(false);
   const beatRafRef = useRef<number>(0);
 
-  // Read ?stage=X&seed=Y&mode=daily & saved player name on mount
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const modeParam = params.get('mode');
-    if (modeParam === 'daily') {
-      setQuizMode('daily');
+    if (modeParam === 'daily' || modeParam === 'weekly' || modeParam === 'blitz') {
+      setQuizMode(modeParam);
     }
     const stageParam = Number(params.get('stage'));
     const seedParam = Number(params.get('seed'));
@@ -246,17 +299,28 @@ export default function PythonQuizPage() {
     setSelectedStage(initStage);
     setQuizSeed(initSeed);
 
+    const challenger = params.get('challenger');
+    const target = Number(params.get('target'));
+    if (challenger && target > 0) {
+      setIncomingChallenge({ name: challenger.slice(0, 28), target: Math.min(100, target) });
+    }
+
     const savedName = localStorage.getItem('miratymz_quiz_player') || '';
     if (savedName) setPlayerName(savedName);
     setDailyAlreadyPlayed(Boolean(localStorage.getItem(`miratymz_daily_done_${todayKey}`)));
-  }, [todayKey]);
+    setWeeklyAlreadyPlayed(Boolean(localStorage.getItem(`miratymz_weekly_done_${weekKey}`)));
+    setPracticeXp(Number(localStorage.getItem('miratymz_quiz_xp') || '0'));
+    try {
+      const b = JSON.parse(localStorage.getItem('miratymz_quiz_badges') || '[]');
+      if (Array.isArray(b)) setOfficialBadges(b);
+    } catch {}
+  }, [todayKey, weekKey]);
 
-  // Keep URL query synced
   useEffect(() => {
     if (typeof window === 'undefined' || loading) return;
     const url = new URL(window.location.href);
-    if (quizMode === 'daily') {
-      url.searchParams.set('mode', 'daily');
+    if (quizMode === 'daily' || quizMode === 'weekly' || quizMode === 'blitz') {
+      url.searchParams.set('mode', quizMode);
       url.searchParams.delete('stage');
       url.searchParams.delete('seed');
     } else {
@@ -433,11 +497,12 @@ export default function PythonQuizPage() {
   );
 
   useEffect(() => {
-    async function loadQuizAndDaily() {
+    async function loadQuizAndLeaderboards() {
       try {
-        const [qRes, dRes] = await Promise.all([
+        const [qRes, dRes, wRes] = await Promise.all([
           fetch('/api/lms/quiz', { cache: 'no-store' }),
           fetch('/api/growth/daily', { cache: 'no-store' }),
+          fetch('/api/growth/weekly', { cache: 'no-store' }),
         ]);
         const data = await qRes.json();
         if (qRes.ok && Array.isArray(data.questions)) {
@@ -453,13 +518,20 @@ export default function PythonQuizPage() {
         if (dRes.ok && Array.isArray(dData.leaderboard)) {
           setDailyLeaderboard(dData.leaderboard);
         }
+        const wData = await wRes.json();
+        if (wRes.ok && Array.isArray(wData.leaderboard)) {
+          setWeeklyLeaderboard(wData.leaderboard);
+        }
+        if (wRes.ok && wData.weekly_config?.title) {
+          setWeeklyTitle(wData.weekly_config.title);
+        }
       } catch (err) {
         console.error('Failed to load quiz:', err);
       } finally {
         setLoading(false);
       }
     }
-    loadQuizAndDaily();
+    loadQuizAndLeaderboards();
   }, []);
 
   const stagePool = useMemo(() => {
@@ -467,15 +539,32 @@ export default function PythonQuizPage() {
   }, [allQuestions, selectedStage]);
 
   const questions = useMemo(() => {
+    if (allQuestions.length === 0) return [];
     if (quizMode === 'daily') {
-      if (allQuestions.length === 0) return [];
       const dailyShuffled = seededShuffle(allQuestions, getDateSeed(todayKey));
       return dailyShuffled.slice(0, Math.min(DAILY_QUESTION_COUNT, dailyShuffled.length));
+    }
+    if (quizMode === 'weekly') {
+      const weeklyShuffled = seededShuffle(allQuestions, getDateSeed(weekKey));
+      return weeklyShuffled.slice(0, Math.min(WEEKLY_QUESTION_COUNT, weeklyShuffled.length));
+    }
+    if (quizMode === 'blitz') {
+      const pool = allQuestions.filter((q) =>
+        blitzType === 'output'
+          ? q.question.toLowerCase().includes('output') || q.question.includes('print(')
+          : q.topic.toLowerCase().includes('trap') ||
+            q.topic.toLowerCase().includes('exception') ||
+            q.topic.toLowerCase().includes('memory') ||
+            q.topic.toLowerCase().includes('debug') ||
+            q.question.toLowerCase().includes('error')
+      );
+      const source = pool.length >= 10 ? pool : allQuestions;
+      return seededShuffle(source, quizSeed + 77).slice(0, Math.min(10, source.length));
     }
     if (stagePool.length === 0) return [];
     const shuffled = seededShuffle(stagePool, quizSeed + selectedStage * 97);
     return shuffled.slice(0, Math.min(questionsPerRound, shuffled.length));
-  }, [quizMode, allQuestions, todayKey, stagePool, quizSeed, selectedStage, questionsPerRound]);
+  }, [quizMode, blitzType, allQuestions, todayKey, weekKey, stagePool, quizSeed, selectedStage, questionsPerRound]);
 
   const activeStageMeta = stages.find((s) => s.stage === selectedStage) || stages[0];
 
@@ -527,7 +616,6 @@ export default function PythonQuizPage() {
   const answeredCount = Object.keys(answers).length;
   const scorePercent = totalPossiblePoints > 0 ? Math.round((earnedPoints / totalPossiblePoints) * 100) : 0;
 
-  // Missed topics for personalized learning recommendations
   const missedTopicCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const q of questions) {
@@ -572,10 +660,11 @@ export default function PythonQuizPage() {
     };
   };
 
-  const startSession = (mode: 'stage' | 'daily') => {
+  const startSession = (mode: 'stage' | 'daily' | 'weekly' | 'blitz', customBlitz?: 'output' | 'traps') => {
     if (typeof window !== 'undefined' && playerName.trim()) {
       localStorage.setItem('miratymz_quiz_player', playerName.trim());
     }
+    if (customBlitz) setBlitzType(customBlitz);
     setQuizMode(mode);
     setAnswers({});
     setTimedOutIds({});
@@ -612,6 +701,25 @@ export default function PythonQuizPage() {
     if (typeof window !== 'undefined') {
       setSnowBurst({ x: window.innerWidth / 2, y: 180, id: Date.now() });
       localStorage.setItem('miratymz_journey_quiz_done', JSON.stringify({ scorePercent, at: Date.now() }));
+
+      // Award Practice XP (capped cleanly per run) & Official Competition Badges
+      const nextXp = practiceXp + Math.min(earnedPoints, 300);
+      setPracticeXp(nextXp);
+      localStorage.setItem('miratymz_quiz_xp', String(nextXp));
+
+      const nextBadges = new Set(officialBadges);
+      if (quizMode === 'daily' && !dailyAlreadyPlayed && scorePercent >= 60) {
+        nextBadges.add(`Daily Finisher (${todayKey})`);
+      }
+      if (quizMode === 'weekly' && !weeklyAlreadyPlayed && scorePercent >= 60) {
+        nextBadges.add(`Weekly Competitor (${weekKey})`);
+      }
+      if (incomingChallenge && scorePercent > incomingChallenge.target) {
+        nextBadges.add(`Beat ${incomingChallenge.name}`);
+      }
+      const badgeArr = Array.from(nextBadges).slice(-6);
+      setOfficialBadges(badgeArr);
+      localStorage.setItem('miratymz_quiz_badges', JSON.stringify(badgeArr));
     }
 
     const refCode = typeof window !== 'undefined' ? localStorage.getItem('miratymz_ref') : null;
@@ -622,7 +730,6 @@ export default function PythonQuizPage() {
       ref_code: refCode,
     });
 
-    // Submit once per day to Official Daily Challenge Leaderboard
     if (quizMode === 'daily' && !dailyAlreadyPlayed && typeof window !== 'undefined') {
       localStorage.setItem(`miratymz_daily_done_${todayKey}`, '1');
       setDailyAlreadyPlayed(true);
@@ -641,6 +748,28 @@ export default function PythonQuizPage() {
         const data = await res.json();
         if (res.ok && Array.isArray(data.leaderboard)) {
           setDailyLeaderboard(data.leaderboard);
+        }
+      } catch {}
+    }
+
+    if (quizMode === 'weekly' && !weeklyAlreadyPlayed && typeof window !== 'undefined') {
+      localStorage.setItem(`miratymz_weekly_done_${weekKey}`, '1');
+      setWeeklyAlreadyPlayed(true);
+      try {
+        const res = await fetch('/api/growth/weekly', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            player_name: playerName.trim() || 'Python Challenger',
+            score: earnedPoints,
+            total_points: totalPossiblePoints,
+            correct_count: correctCount,
+            total_questions: questions.length,
+          }),
+        });
+        const data = await res.json();
+        if (res.ok && Array.isArray(data.leaderboard)) {
+          setWeeklyLeaderboard(data.leaderboard);
         }
       } catch {}
     }
@@ -696,21 +825,33 @@ export default function PythonQuizPage() {
     });
   };
 
-  const getShareableQuizUrl = () => {
+  const getShareableQuizUrl = (includeMyScore = false) => {
     const base =
       quizMode === 'daily'
         ? `https://miratymz-python-academy.vercel.app/quiz?mode=daily`
+        : quizMode === 'weekly'
+        ? `https://miratymz-python-academy.vercel.app/quiz?mode=weekly`
         : `https://miratymz-python-academy.vercel.app/quiz?stage=${selectedStage}&seed=${quizSeed}`;
+    const url = new URL(base);
     if (typeof window !== 'undefined') {
       const ownCode = localStorage.getItem('miratymz_own_ambassador_code');
-      if (ownCode) return `${base}&ref=${encodeURIComponent(ownCode)}`;
+      if (ownCode) url.searchParams.set('ref', ownCode);
     }
-    return base;
+    if (includeMyScore) {
+      url.searchParams.set('challenger', playerName.trim() || 'A Friend');
+      url.searchParams.set('target', String(scorePercent));
+    }
+    return url.toString();
   };
 
   const handleShareChallenge = async () => {
-    const url = getShareableQuizUrl();
-    const label = quizMode === 'daily' ? "Today's Daily Python Challenge" : `Stage ${selectedStage} (${questions.length} questions)`;
+    const url = getShareableQuizUrl(false);
+    const label =
+      quizMode === 'daily'
+        ? "Today's Daily Python Challenge"
+        : quizMode === 'weekly'
+        ? weeklyTitle
+        : `Stage ${selectedStage} (${questions.length} questions)`;
     const text = `Think you know Python? Take ${label} on MiraTymz Academy and try to beat my score:\n${url}`;
     trackGrowthEvent('quiz_share');
     if (typeof navigator !== 'undefined' && navigator.share) {
@@ -726,18 +867,21 @@ export default function PythonQuizPage() {
 
   const handleShareScore = async () => {
     const rank = getRankBadge();
-    const url = getShareableQuizUrl();
-    const stageText = quizMode === 'daily' ? `Daily Challenge (${todayKey})` : `Stage ${selectedStage}`;
+    const url = getShareableQuizUrl(true);
+    const stageText =
+      quizMode === 'daily'
+        ? `Daily Challenge (${todayKey})`
+        : quizMode === 'weekly'
+        ? weeklyTitle
+        : `Stage ${selectedStage}`;
     const formattedScore =
-      `🏆 ${playerName.trim() || 'MiraTymz'} Python Challenge Result (${stageText})!\n` +
-      `Score: ${earnedPoints}/${totalPossiblePoints} pts (${scorePercent}%)\n` +
-      `Rank: ${rank.title} (${correctCount}/${questions.length} correct)\n\n` +
-      `Play this exact same ${questions.length}-question challenge here:\n${url}`;
+      `🏆 ${playerName.trim() || 'MiraTymz'} scored ${scorePercent}% (${earnedPoints}/${totalPossiblePoints} pts) — "${rank.title}" on ${stageText}!\n\n` +
+      `Think you can beat this ${scorePercent}% score on the exact same questions?\n${url}`;
 
     trackGrowthEvent('quiz_share');
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
-        await navigator.share({ title: 'My MiraTymz Python Quiz Score', text: formattedScore, url });
+        await navigator.share({ title: 'Beat My MiraTymz Python Score!', text: formattedScore, url });
         return;
       } catch {}
     }
@@ -759,14 +903,22 @@ export default function PythonQuizPage() {
         open={showScoreCardModal}
         onClose={() => setShowScoreCardModal(false)}
         playerName={playerName.trim() || 'Python Challenger'}
-        stageLabel={quizMode === 'daily' ? `Daily Challenge • ${todayKey}` : `Stage ${selectedStage} • ${activeStageMeta?.level || ''}`}
+        stageLabel={
+          quizMode === 'daily'
+            ? `Daily Challenge • ${todayKey}`
+            : quizMode === 'weekly'
+            ? `${weeklyTitle} • ${weekKey}`
+            : quizMode === 'blitz'
+            ? `Topic Blitz • ${blitzType === 'output' ? 'Predict Output' : 'Debugging & Traps'}`
+            : `Stage ${selectedStage} • ${activeStageMeta?.level || ''}`
+        }
         rankTitle={rank.title}
         earnedPoints={earnedPoints}
         totalPoints={totalPossiblePoints}
         scorePercent={scorePercent}
         correctCount={correctCount}
         totalQuestions={questions.length}
-        shareUrl={getShareableQuizUrl()}
+        shareUrl={getShareableQuizUrl(true)}
         onShared={() => trackGrowthEvent('quiz_share')}
       />
 
@@ -786,6 +938,10 @@ export default function PythonQuizPage() {
             <span>
               {quizMode === 'daily'
                 ? `DAILY PYTHON CHALLENGE • ${todayKey}`
+                : quizMode === 'weekly'
+                ? `WEEKLY COMPETITION • ${weekKey}`
+                : quizMode === 'blitz'
+                ? `TOPIC BLITZ • ${blitzType === 'output' ? 'PREDICT OUTPUT' : 'DEBUGGING & TRAPS'}`
                 : `MIRATYMZ TIMED PYTHON CHALLENGE • STAGE ${selectedStage}`}
             </span>
           </div>
@@ -796,10 +952,14 @@ export default function PythonQuizPage() {
             </h1>
           </div>
 
-          {isChristmasPeriod() && (
-            <p className="text-[11px] text-emerald-300/90 font-semibold">
-              Tap anywhere on this banner for festive fireworks &amp; snow!
-            </p>
+          {/* Incoming Challenge-a-Friend Banner */}
+          {incomingChallenge && (
+            <div className="inline-flex items-center gap-2 bg-amber-500/20 border border-gold-400/60 text-gold-300 px-4 py-1.5 rounded-full text-xs font-black">
+              <Swords className="w-4 h-4 text-gold-400" />
+              <span>
+                Challenge from {incomingChallenge.name}: Beat {incomingChallenge.target}%!
+              </span>
+            </div>
           )}
 
           {/* Compact Scoreboard */}
@@ -818,7 +978,7 @@ export default function PythonQuizPage() {
                   <Trophy className="w-5 h-5" />
                 </div>
                 <div className="text-left">
-                  <div className="text-[11px] text-slate-300 font-semibold">Live Points</div>
+                  <div className="text-[11px] text-slate-300 font-semibold">Live Points &bull; {practiceXp} XP</div>
                   <div className="text-sm font-black text-white">
                     {earnedPoints} / {totalPossiblePoints} pts
                   </div>
@@ -899,39 +1059,83 @@ export default function PythonQuizPage() {
             No quiz questions available right now.
           </div>
         ) : !quizStarted ? (
-          /* DEDICATED START LOBBY: DAILY CHALLENGE + 4 STAGES + PLAYER NAME */
+          /* DEDICATED START LOBBY: DAILY + WEEKLY + TOPIC BLITZ + 4 STAGES */
           <div className="space-y-5">
-            {/* Today's Official Daily Challenge Card */}
-            <div className="bg-gradient-to-r from-brand-950 via-slate-900 to-emerald-950 text-white rounded-3xl p-5 sm:p-6 shadow-xl border border-emerald-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <div className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-gold-400">
-                  <Calendar className="w-3.5 h-3.5" />
-                  <span>Official Daily Challenge &bull; {todayKey}</span>
+            {/* Official Daily & Weekly Competitions Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="bg-gradient-to-br from-brand-950 via-slate-900 to-emerald-950 text-white rounded-3xl p-5 shadow-lg border border-emerald-500/40 flex flex-col justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-gold-400">
+                    <Calendar className="w-3.5 h-3.5" />
+                    <span>Official Daily &bull; {todayKey}</span>
+                  </div>
+                  <h2 className="text-base font-black">5-Question Daily Sprint</h2>
+                  <p className="text-[11px] text-slate-300">
+                    {dailyAlreadyPlayed
+                      ? 'Official daily score submitted! Practice anytime.'
+                      : '1 official attempt today — earn Official Daily Badge!'}
+                  </p>
                 </div>
-                <h2 className="text-lg sm:text-xl font-black">5-Question Daily Sprint</h2>
-                <p className="text-xs text-slate-300">
-                  {dailyAlreadyPlayed
-                    ? 'You already submitted today’s official score! You can still practice or play stages below.'
-                    : 'One official attempt per day—rank on today’s public leaderboard!'}
-                </p>
+                <button
+                  type="button"
+                  onClick={() => startSession('daily')}
+                  className="w-full bg-gold-500 hover:bg-gold-400 text-brand-950 font-black text-xs py-2.5 rounded-xl shadow transition inline-flex items-center justify-center gap-1.5"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>{dailyAlreadyPlayed ? 'Practice Daily' : 'Play Daily Sprint'}</span>
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => startSession('daily')}
-                className="bg-gold-500 hover:bg-gold-400 text-brand-950 font-black text-xs sm:text-sm px-5 py-3 rounded-xl shadow-lg transition inline-flex items-center justify-center gap-2 shrink-0"
-              >
-                <Zap className="w-4 h-4" />
-                <span>{dailyAlreadyPlayed ? 'Practice Daily' : 'Play Daily'}</span>
-              </button>
+
+              <div className="bg-gradient-to-br from-slate-900 via-brand-950 to-slate-900 text-white rounded-3xl p-5 shadow-lg border border-sky-500/40 flex flex-col justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-sky-400">
+                    <Trophy className="w-3.5 h-3.5" />
+                    <span>Official Weekly &bull; {weekKey}</span>
+                  </div>
+                  <h2 className="text-base font-black truncate">{weeklyTitle}</h2>
+                  <p className="text-[11px] text-slate-300">
+                    {weeklyAlreadyPlayed
+                      ? 'Weekly entry recorded! Practice or replay.'
+                      : '10 mixed questions — rank on the Weekly Cup!'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => startSession('weekly')}
+                  className="w-full bg-sky-400 hover:bg-sky-300 text-slate-950 font-black text-xs py-2.5 rounded-xl shadow transition inline-flex items-center justify-center gap-1.5"
+                >
+                  <Target className="w-3.5 h-3.5" />
+                  <span>{weeklyAlreadyPlayed ? 'Practice Weekly' : 'Enter Weekly Cup'}</span>
+                </button>
+              </div>
             </div>
 
-            {/* Main Stage Lobby */}
+            {/* Official Badges & Practice XP Bar */}
+            {(practiceXp > 0 || officialBadges.length > 0) && (
+              <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-2 text-xs shadow-sm">
+                <div>
+                  <span className="font-black text-brand-900">Practice XP: {practiceXp}</span>
+                  <span className="text-slate-400 ml-2">(Practice runs build XP)</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {officialBadges.map((b) => (
+                    <span
+                      key={b}
+                      className="bg-amber-50 border border-amber-300 text-amber-900 text-[10px] font-black px-2.5 py-0.5 rounded-full"
+                    >
+                      🏅 {b}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Main Stage & Topic Blitz Lobby */}
             <div className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-300">
               <div className="p-5 sm:p-8 space-y-5">
-                {/* Player Display Name */}
                 <div>
                   <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-1.5">
-                    Your Display Name (For Score Card &amp; Leaderboard)
+                    Your Display Name (For Score Card &amp; Leaderboards)
                   </label>
                   <input
                     type="text"
@@ -941,6 +1145,27 @@ export default function PythonQuizPage() {
                     onChange={(e) => setPlayerName(e.target.value)}
                     className="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
+                </div>
+
+                {/* Special Topic Blitz */}
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-2xl p-3">
+                  <span className="text-xs font-extrabold text-slate-700">Special 10-Q Blitz:</span>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => startSession('blitz', 'output')}
+                      className="bg-brand-900 hover:bg-brand-800 text-white text-[11px] font-bold px-3 py-1.5 rounded-xl transition"
+                    >
+                      Predict Output Blitz
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startSession('blitz', 'traps')}
+                      className="bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold px-3 py-1.5 rounded-xl transition"
+                    >
+                      Debugging &amp; Traps Blitz
+                    </button>
+                  </div>
                 </div>
 
                 {/* 4-Stage Selector Grid */}
@@ -1005,46 +1230,96 @@ export default function PythonQuizPage() {
               </div>
             </div>
 
-            {/* Today's Official Daily Leaderboard Preview */}
-            {dailyLeaderboard.length > 0 && (
-              <div className="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
-                    <Trophy className="w-4 h-4 text-amber-500" />
-                    <span>Today&apos;s Daily Leaderboard ({todayKey})</span>
-                  </h3>
-                  <span className="text-[11px] font-bold text-slate-500">Top Challengers</span>
-                </div>
-                <div className="space-y-2">
-                  {dailyLeaderboard.slice(0, 5).map((entry, idx) => (
-                    <div
-                      key={entry.id}
-                      className="flex items-center justify-between text-xs bg-slate-50 border border-slate-100 rounded-xl px-3.5 py-2"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <span className="font-black text-brand-800 w-5">#{idx + 1}</span>
-                        <span className="font-bold text-slate-900">{entry.player_name}</span>
-                      </div>
-                      <span className="font-black text-emerald-700">
-                        {entry.score} pts ({entry.percent}%)
-                      </span>
+            {/* Official Daily & Weekly Leaderboards */}
+            {(dailyLeaderboard.length > 0 || weeklyLeaderboard.length > 0) && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {dailyLeaderboard.length > 0 && (
+                  <div className="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-3">
+                    <h3 className="text-xs sm:text-sm font-black text-slate-900 flex items-center gap-2">
+                      <Calendar className="w-4 h-4 text-amber-500" />
+                      <span>Daily Leaderboard ({todayKey})</span>
+                    </h3>
+                    <div className="space-y-1.5">
+                      {dailyLeaderboard.slice(0, 5).map((entry, idx) => (
+                        <div
+                          key={entry.id}
+                          className="flex items-center justify-between text-xs bg-slate-50 border border-slate-100 rounded-xl px-3 py-2"
+                        >
+                          <span className="font-bold text-slate-900">
+                            #{idx + 1} {entry.player_name}
+                          </span>
+                          <span className="font-black text-emerald-700">
+                            {entry.score} pts ({entry.percent}%)
+                          </span>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
+                  </div>
+                )}
+
+                {weeklyLeaderboard.length > 0 && (
+                  <div className="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-3">
+                    <h3 className="text-xs sm:text-sm font-black text-slate-900 flex items-center gap-2">
+                      <Trophy className="w-4 h-4 text-sky-500" />
+                      <span>Weekly Cup ({weekKey})</span>
+                    </h3>
+                    <div className="space-y-1.5">
+                      {weeklyLeaderboard.slice(0, 5).map((entry, idx) => (
+                        <div
+                          key={entry.id}
+                          className="flex items-center justify-between text-xs bg-slate-50 border border-slate-100 rounded-xl px-3 py-2"
+                        >
+                          <span className="font-bold text-slate-900">
+                            #{idx + 1} {entry.player_name}
+                          </span>
+                          <span className="font-black text-sky-700">
+                            {entry.score} pts ({entry.percent}%)
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
         ) : quizCompleted ? (
-          /* EXPRESSIVE COMPLETION SCREEN + SCORE CARD PNG + WEAK TOPIC RECOMMENDATIONS + ANSWER ANALYSIS */
+          /* EXPRESSIVE COMPLETION SCREEN + CHALLENGE RESULT + SCORE CARD PNG + ACTIONABLE RECOMMENDATIONS */
           <div className="space-y-5 animate-in fade-in zoom-in-95 duration-500">
             <div className="bg-gradient-to-br from-brand-950 via-slate-900 to-emerald-950 text-white rounded-3xl p-6 sm:p-8 shadow-2xl border-2 border-gold-500/60 text-center space-y-5">
               <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-gold-400 to-amber-500 text-brand-950 flex items-center justify-center mx-auto shadow-lg animate-bounce">
                 <Award className="w-9 h-9" />
               </div>
 
+              {incomingChallenge && (
+                <div
+                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-2xl text-xs font-black border ${
+                    scorePercent > incomingChallenge.target
+                      ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                      : 'bg-amber-500/20 border-amber-400 text-amber-200'
+                  }`}
+                >
+                  <Swords className="w-4 h-4" />
+                  <span>
+                    {scorePercent > incomingChallenge.target
+                      ? `Victory! You BEAT ${incomingChallenge.name}'s ${incomingChallenge.target}% score!`
+                      : scorePercent === incomingChallenge.target
+                      ? `Tied with ${incomingChallenge.name} at ${incomingChallenge.target}%!`
+                      : `${incomingChallenge.name} scored ${incomingChallenge.target}% — replay or study to beat it!`}
+                  </span>
+                </div>
+              )}
+
               <div className="space-y-1.5">
                 <span className={`text-xs font-black uppercase tracking-widest ${rank.color}`}>
-                  {quizMode === 'daily' ? 'Daily Challenge' : `Stage ${selectedStage}`} &bull; {rank.headline} &bull; {rank.title}
+                  {quizMode === 'daily'
+                    ? 'Official Daily Sprint'
+                    : quizMode === 'weekly'
+                    ? weeklyTitle
+                    : quizMode === 'blitz'
+                    ? 'Topic Blitz'
+                    : `Stage ${selectedStage}`}{' '}
+                  &bull; {rank.headline} &bull; {rank.title}
                 </span>
                 <h2 className="text-3xl sm:text-4xl font-black text-white">
                   {earnedPoints} / {totalPossiblePoints} Points ({scorePercent}%)
@@ -1061,7 +1336,6 @@ export default function PythonQuizPage() {
                 </p>
               </div>
 
-              {/* Performance Breakdown */}
               <div className="grid grid-cols-3 gap-2.5 bg-white/5 border border-white/10 rounded-2xl p-4 text-xs">
                 <div>
                   <span className="text-slate-400 block">Correct</span>
@@ -1074,12 +1348,11 @@ export default function PythonQuizPage() {
                   <strong className="text-base font-black text-gold-400">{scorePercent}%</strong>
                 </div>
                 <div>
-                  <span className="text-slate-400 block">Rank</span>
-                  <strong className="text-xs sm:text-sm font-black text-white">{rank.title}</strong>
+                  <span className="text-slate-400 block">Total XP</span>
+                  <strong className="text-base font-black text-sky-400">{practiceXp} XP</strong>
                 </div>
               </div>
 
-              {/* Score Card PNG + Share My Score + Take Another Quiz + Replay */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <button
                   type="button"
@@ -1118,30 +1391,30 @@ export default function PythonQuizPage() {
                 </button>
               </div>
 
-              {/* Personalized Topic Recommendations */}
+              {/* Actionable Learning Recommendations */}
               {missedTopicCounts.length > 0 && (
-                <div className="bg-white/5 border border-white/10 rounded-2xl p-4 text-left space-y-2.5">
+                <div className="bg-white/5 border border-white/10 rounded-2xl p-4 text-left space-y-3">
                   <div className="text-xs font-black uppercase tracking-wider text-gold-400 flex items-center gap-1.5">
                     <BookOpen className="w-3.5 h-3.5" />
-                    <span>Recommended Topics to Master Next</span>
+                    <span>Personalised Study Recommendations</span>
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {missedTopicCounts.slice(0, 5).map(([topic, count]) => (
-                      <span
-                        key={topic}
-                        className="text-[11px] font-bold bg-amber-500/20 border border-amber-400/40 text-amber-200 px-2.5 py-1 rounded-full"
-                      >
-                        {topic} ({count} missed)
-                      </span>
-                    ))}
+                  <div className="space-y-2">
+                    {missedTopicCounts.slice(0, 3).map(([topic, count]) => {
+                      const advice = getCurriculumAdviceForTopic(topic);
+                      return (
+                        <div key={topic} className="bg-black/25 border border-white/10 rounded-xl p-3 text-xs space-y-1">
+                          <div className="flex items-center justify-between gap-2 font-black text-amber-300">
+                            <span>{topic} ({count} missed)</span>
+                            <span className="text-[10px] text-emerald-300">{advice.week}</span>
+                          </div>
+                          <p className="text-slate-300 leading-relaxed">{advice.tip}</p>
+                        </div>
+                      );
+                    })}
                   </div>
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    Our 8-week live &amp; video-guided Python cohort walks through these exact concepts step by step with real assignments and mentor feedback.
-                  </p>
                 </div>
               )}
 
-              {/* Quick Stage Switcher */}
               <div className="pt-3 border-t border-white/10 space-y-2">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                   Switch Stage
@@ -1164,7 +1437,6 @@ export default function PythonQuizPage() {
                 </div>
               </div>
 
-              {/* Conversion Hook */}
               <div className="pt-4 border-t border-white/10 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3">
                 <Link
                   href="/register"
@@ -1174,11 +1446,11 @@ export default function PythonQuizPage() {
                   <ArrowRight className="w-4 h-4" />
                 </Link>
                 <Link
-                  href="/portal"
+                  href="/ambassador"
                   className="bg-brand-800 hover:bg-brand-700 text-white font-bold text-xs sm:text-sm px-5 py-3.5 rounded-xl transition inline-flex items-center justify-center gap-2"
                 >
-                  <Code2 className="w-4 h-4 text-gold-400" />
-                  <span>Open Student Portal</span>
+                  <Award className="w-4 h-4 text-gold-400" />
+                  <span>Become a Code Ambassador</span>
                 </Link>
               </div>
             </div>
@@ -1246,7 +1518,14 @@ export default function PythonQuizPage() {
                   <span className="inline-flex items-center gap-1.5 bg-white/10 border border-white/15 text-gold-300 text-xs font-bold px-3 py-1.5 rounded-xl">
                     <Code2 className="w-3.5 h-3.5 text-emerald-400" />
                     <span>
-                      {quizMode === 'daily' ? 'Daily' : `Stage ${selectedStage}`} &bull; {currentQuestion.topic}
+                      {quizMode === 'daily'
+                        ? 'Daily'
+                        : quizMode === 'weekly'
+                        ? 'Weekly'
+                        : quizMode === 'blitz'
+                        ? 'Blitz'
+                        : `Stage ${selectedStage}`}{' '}
+                      &bull; {currentQuestion.topic}
                     </span>
                   </span>
                 </div>
@@ -1380,11 +1659,10 @@ export default function PythonQuizPage() {
                     <div className="pt-1 flex items-center gap-1.5 text-[11px] font-bold text-brand-800">
                       <Lock className="w-3.5 h-3.5" />
                       <span>
-                        Master <strong>{currentQuestion.topic}</strong> in our{' '}
+                        {getCurriculumAdviceForTopic(currentQuestion.topic).week}:{' '}
                         <Link href="/register" className="underline font-black">
-                          8-week Python cohort
+                          Enroll in the 8-week course
                         </Link>
-                        !
                       </span>
                     </div>
                   )}

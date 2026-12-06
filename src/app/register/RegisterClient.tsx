@@ -255,10 +255,21 @@ function RegisterForm({ initialPromo }: { initialPromo?: PublicPromoData }) {
     if (errorMsg) setErrorMsg('');
   };
 
-  // Track registration start & mark incomplete journey for context-aware nudges
+  // Track registration start, restore saved draft fields, & mark incomplete journey
   useEffect(() => {
     if (typeof window === 'undefined') return;
     localStorage.setItem('miratymz_journey_reg_started', '1');
+    try {
+      const savedDraft = JSON.parse(localStorage.getItem('miratymz_reg_draft') || 'null');
+      if (savedDraft) {
+        if (savedDraft.fullName && !fullName) setFullName(savedDraft.fullName);
+        if (savedDraft.email && !email) setEmail(savedDraft.email);
+        if (savedDraft.phone && !phone) setPhone(savedDraft.phone);
+        if (savedDraft.institution && !institution) setInstitution(savedDraft.institution);
+        if (savedDraft.department && !department) setDepartment(savedDraft.department);
+        if (savedDraft.learningGoals && !learningGoals) setLearningGoals(savedDraft.learningGoals);
+      }
+    } catch {}
     if (!sessionStorage.getItem('miratymz_tracked_reg_start')) {
       sessionStorage.setItem('miratymz_tracked_reg_start', '1');
       fetch('/api/growth/track', {
@@ -268,6 +279,17 @@ function RegisterForm({ initialPromo }: { initialPromo?: PublicPromoData }) {
       }).catch(() => {});
     }
   }, []);
+
+  // Auto-save form draft so returning visitors never lose typed details
+  useEffect(() => {
+    if (typeof window === 'undefined' || step !== 1) return;
+    if (fullName || email || phone || institution || department || learningGoals) {
+      localStorage.setItem(
+        'miratymz_reg_draft',
+        JSON.stringify({ fullName, email, phone, institution, department, learningGoals })
+      );
+    }
+  }, [fullName, email, phone, institution, department, learningGoals, step]);
 
   // Handle Step 1 Submit
   const handleStep1Submit = async (e: React.FormEvent) => {
@@ -359,6 +381,7 @@ function RegisterForm({ initialPromo }: { initialPromo?: PublicPromoData }) {
 
       if (typeof window !== 'undefined') {
         localStorage.removeItem('miratymz_journey_reg_started');
+        localStorage.removeItem('miratymz_reg_draft');
         localStorage.setItem('miratymz_journey_registered', '1');
       }
 

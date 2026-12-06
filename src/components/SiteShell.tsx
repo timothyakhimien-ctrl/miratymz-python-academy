@@ -268,6 +268,9 @@ export default function SiteShell({
             <Link href="/#pricing" className="hover:text-brand-700 transition">
               Fees &amp; Offers
             </Link>
+            <Link href="/ambassador" className="hover:text-emerald-700 transition font-bold text-emerald-700">
+              Ambassadors
+            </Link>
             <Link
               href="/portal"
               className="hover:text-emerald-700 transition font-extrabold text-emerald-800 inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl"
@@ -425,9 +428,16 @@ export default function SiteShell({
               <Link
                 href="/#faq"
                 onClick={() => setMobileMenuOpen(false)}
-                className="col-span-2 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 hover:bg-slate-100 transition text-center"
+                className="px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 hover:bg-slate-100 transition text-center"
               >
                 FAQ
+              </Link>
+              <Link
+                href="/ambassador"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2.5 rounded-xl text-xs font-extrabold text-emerald-900 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 transition text-center"
+              >
+                Ambassadors
               </Link>
             </div>
 
@@ -467,9 +477,9 @@ export default function SiteShell({
           {/* ============================================================ */}
           <DraggableWhatsApp whatsappUrl={whatsappUrl} />
 
-          {/* Context-Aware, Dismissible Journey Nudge */}
+          {/* Context-Aware, Dismissible Journey Nudge (Positioned above bottom bar on mobile to never collide with WhatsApp widget) */}
           {journeyNudge && (
-            <div className="fixed bottom-4 left-3 sm:bottom-5 sm:left-6 z-40 max-w-xs bg-brand-950/95 backdrop-blur border border-emerald-500/40 text-white rounded-2xl px-3.5 py-2.5 shadow-2xl flex items-center gap-2.5 text-xs">
+            <div className="fixed bottom-20 left-3 right-3 sm:right-auto sm:bottom-5 sm:left-6 z-40 sm:max-w-xs bg-brand-950/95 backdrop-blur border border-emerald-500/40 text-white rounded-2xl px-3.5 py-2.5 shadow-2xl flex items-center justify-between gap-2.5 text-xs">
               <span className="text-slate-200 font-semibold leading-snug">{journeyNudge.text}</span>
               <Link
                 href={journeyNudge.href}
