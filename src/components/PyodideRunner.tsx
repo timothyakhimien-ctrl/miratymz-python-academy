@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Play,
   Send,
@@ -228,11 +229,11 @@ json.dumps({"stdout": _stdout.getvalue(), "stderr": _stderr.getvalue() + _err_ms
     }
   };
 
-  return (
+  const runnerCard = (
     <div
       className={
         isFullscreen
-          ? 'fixed inset-2 sm:inset-5 z-50 bg-slate-950 text-slate-100 rounded-2xl border-2 border-emerald-500/60 overflow-y-auto shadow-2xl flex flex-col'
+          ? 'w-full max-w-6xl max-h-[94vh] bg-slate-950 text-slate-100 rounded-2xl border-2 border-emerald-500/60 overflow-y-auto shadow-2xl flex flex-col'
           : 'bg-slate-950 text-slate-100 rounded-2xl border border-slate-800 overflow-hidden shadow-xl'
       }
     >
@@ -388,4 +389,22 @@ json.dumps({"stdout": _stdout.getvalue(), "stderr": _stderr.getvalue() + _err_ms
       )}
     </div>
   );
+
+  if (isFullscreen && typeof document !== 'undefined') {
+    return (
+      <>
+        <div className="bg-slate-950/50 border border-dashed border-emerald-500/40 rounded-2xl p-8 text-center text-xs font-bold text-emerald-400">
+          Python Lab expanded in fullscreen mode...
+        </div>
+        {createPortal(
+          <div className="fixed inset-0 z-[9999] bg-slate-950/90 backdrop-blur-sm p-2 sm:p-6 flex items-center justify-center">
+            {runnerCard}
+          </div>,
+          document.body
+        )}
+      </>
+    );
+  }
+
+  return runnerCard;
 }

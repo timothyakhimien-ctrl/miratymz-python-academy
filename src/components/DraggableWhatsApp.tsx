@@ -24,6 +24,10 @@ export default function DraggableWhatsApp({ whatsappUrl }: { whatsappUrl: string
   const handlePointerDown = (e: React.PointerEvent<HTMLAnchorElement>) => {
     // Only initiate drag on primary mouse button or touch
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    // Prevent native HTML5 link drag & text selection on desktop mouse
+    if (e.pointerType === 'mouse') {
+      e.preventDefault();
+    }
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {}
@@ -82,6 +86,8 @@ export default function DraggableWhatsApp({ whatsappUrl }: { whatsappUrl: string
       href={whatsappUrl}
       target="_blank"
       rel="noopener noreferrer"
+      draggable={false}
+      onDragStart={(e) => e.preventDefault()}
       aria-label="Drag or click to chat on WhatsApp with MiraTymz Admissions"
       title="Hold & drag to move • Click to chat on WhatsApp"
       onPointerDown={handlePointerDown}
@@ -93,6 +99,8 @@ export default function DraggableWhatsApp({ whatsappUrl }: { whatsappUrl: string
       style={{
         transform: `translate3d(${pos.x}px, ${pos.y}px, 0)`,
         touchAction: 'none',
+        userSelect: 'none',
+        WebkitUserSelect: 'none',
       }}
       className={`fixed bottom-4 right-3 sm:bottom-5 sm:right-6 z-40 flex items-center gap-2 bg-[#25D366] hover:bg-[#20ba59] text-white px-3 py-2.5 sm:px-4 sm:py-3 rounded-full shadow-2xl hover:shadow-green-500/40 border-2 border-white/40 select-none ${
         dragging ? 'cursor-grabbing scale-105 opacity-95' : 'cursor-grab transition-shadow duration-300'

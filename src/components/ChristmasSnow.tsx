@@ -33,13 +33,28 @@ interface Flake {
   alpha: number;
 }
 
+interface Spark {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  alpha: number;
+  color: string;
+}
+
+const FIREWORK_COLORS = ['#FACC15', '#34D399', '#38BDF8', '#F43F5E', '#A78BFA', '#FB923C'];
+
 export default function ChristmasSnow({
   burstSignal,
+  fireworks = false,
 }: {
   burstSignal?: { x: number; y: number; id: number } | null;
+  fireworks?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const flakesRef = useRef<Flake[]>([]);
+  const sparksRef = useRef<Spark[]>([]);
 
   useEffect(() => {
     if (!burstSignal || !canvasRef.current) return;
@@ -74,7 +89,26 @@ export default function ChristmasSnow({
     if (flakesRef.current.length > 95) {
       flakesRef.current = flakesRef.current.slice(-80);
     }
-  }, [burstSignal]);
+
+    if (fireworks) {
+      for (let i = 0; i < 28; i++) {
+        const angle = (Math.PI * 2 * i) / 28 + (Math.random() - 0.5) * 0.25;
+        const speed = 2.2 + Math.random() * 4.2;
+        sparksRef.current.push({
+          x: bx,
+          y: by,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 0.6,
+          r: 1.8 + Math.random() * 2.4,
+          alpha: 1,
+          color: FIREWORK_COLORS[i % FIREWORK_COLORS.length],
+        });
+      }
+      if (sparksRef.current.length > 180) {
+        sparksRef.current = sparksRef.current.slice(-140);
+      }
+    }
+  }, [burstSignal, fireworks]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -122,6 +156,30 @@ export default function ChristmasSnow({
         ctx.fillStyle = `rgba(255, 255, 255, ${f.alpha})`;
         ctx.fill();
       }
+
+      // Render firework sparks when triggered
+      if (sparksRef.current.length > 0) {
+        const alive: Spark[] = [];
+        for (const s of sparksRef.current) {
+          s.x += s.vx;
+          s.y += s.vy;
+          s.vx *= 0.96;
+          s.vy = s.vy * 0.96 + 0.08;
+          s.alpha -= 0.022;
+          if (s.alpha > 0.02) {
+            ctx.save();
+            ctx.globalAlpha = s.alpha;
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+            ctx.fillStyle = s.color;
+            ctx.fill();
+            ctx.restore();
+            alive.push(s);
+          }
+        }
+        sparksRef.current = alive;
+      }
+
       animId = requestAnimationFrame(render);
     };
 

@@ -18,6 +18,7 @@ import {
   Timer,
   Award,
 } from 'lucide-react';
+import ChristmasSnow, { isChristmasPeriod } from '@/components/ChristmasSnow';
 
 interface QuizQuestion {
   id: number;
@@ -37,8 +38,9 @@ export default function PythonQuizPage() {
   const [currentIdx, setCurrentIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [timedOutIds, setTimedOutIds] = useState<Record<number, boolean>>({});
-  const [timeLeft, setTimeLeft] = useState(SECONDS_PER_QUESTION);
+  const [questionTimers, setQuestionTimers] = useState<Record<number, number>>({});
   const [quizCompleted, setQuizCompleted] = useState(false);
+  const [snowBurst, setSnowBurst] = useState<{ x: number; y: number; id: number } | null>(null);
 
   const [copiedChallenge, setCopiedChallenge] = useState(false);
   const [copiedScore, setCopiedScore] = useState(false);
@@ -64,33 +66,30 @@ export default function PythonQuizPage() {
   const isCurrentAnswered = currentQuestion ? answers[currentQuestion.id] !== undefined : false;
   const isCurrentTimedOut = currentQuestion ? Boolean(timedOutIds[currentQuestion.id]) : false;
   const isCurrentLocked = isCurrentAnswered || isCurrentTimedOut;
+  const timeLeft = currentQuestion
+    ? isCurrentLocked
+      ? 0
+      : questionTimers[currentQuestion.id] ?? SECONDS_PER_QUESTION
+    : SECONDS_PER_QUESTION;
 
-  // Countdown timer per unanswered question
+  // Per-question persistent countdown timer (never resets on Next/Previous)
   useEffect(() => {
     if (loading || quizCompleted || !currentQuestion || isCurrentLocked) return;
 
+    const qId = currentQuestion.id;
     const timer = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          setTimedOutIds((old) => ({ ...old, [currentQuestion.id]: true }));
-          return 0;
+      setQuestionTimers((prev) => {
+        const currentRemaining = prev[qId] ?? SECONDS_PER_QUESTION;
+        if (currentRemaining <= 1) {
+          setTimedOutIds((old) => ({ ...old, [qId]: true }));
+          return { ...prev, [qId]: 0 };
         }
-        return prev - 1;
+        return { ...prev, [qId]: currentRemaining - 1 };
       });
     }, 1000);
 
     return () => clearInterval(timer);
   }, [loading, quizCompleted, currentQuestion?.id, isCurrentLocked]);
-
-  // Reset timer when moving to an unanswered question
-  useEffect(() => {
-    if (!currentQuestion) return;
-    if (answers[currentQuestion.id] !== undefined || timedOutIds[currentQuestion.id]) {
-      setTimeLeft(0);
-    } else {
-      setTimeLeft(SECONDS_PER_QUESTION);
-    }
-  }, [currentIdx, currentQuestion?.id]);
 
   const totalPossiblePoints = questions.reduce((sum, q) => sum + (q.points || 10), 0);
   const earnedPoints = questions.reduce((sum, q) => {
@@ -118,8 +117,8 @@ export default function PythonQuizPage() {
   const handleResetQuiz = () => {
     setAnswers({});
     setTimedOutIds({});
+    setQuestionTimers({});
     setCurrentIdx(0);
-    setTimeLeft(SECONDS_PER_QUESTION);
     setQuizCompleted(false);
     setCopiedScore(false);
   };
@@ -162,9 +161,17 @@ export default function PythonQuizPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 pb-20">
-      {/* Header Banner */}
-      <section className="bg-gradient-to-br from-brand-950 via-slate-900 to-emerald-950 text-white py-8 sm:py-12 border-b border-slate-800">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 text-center space-y-3">
+      {/* Header Banner with Seasonal Snowflakes & Interactive Fireworks */}
+      <section
+        onClick={(e) => {
+          if (isChristmasPeriod()) {
+            setSnowBurst({ x: e.clientX, y: e.clientY, id: Date.now() });
+          }
+        }}
+        className="relative overflow-hidden bg-gradient-to-br from-brand-950 via-slate-900 to-emerald-950 text-white py-8 sm:py-12 border-b border-slate-800 cursor-pointer"
+      >
+        {isChristmasPeriod() && <ChristmasSnow fireworks burstSignal={snowBurst} />}
+        <div className="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 text-center space-y-3">
           <div className="inline-flex items-center gap-2 bg-emerald-950/90 border border-emerald-500/40 px-3.5 py-1.5 rounded-full text-xs font-bold text-emerald-300">
             <Sparkles className="w-3.5 h-3.5 text-gold-400" />
             <span>MIRATYMZ TIMED PYTHON CHALLENGE</span>

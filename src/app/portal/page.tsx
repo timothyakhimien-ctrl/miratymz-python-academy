@@ -94,6 +94,13 @@ export default function StudentPortalPage() {
     }
   }, []);
 
+  // Notify SiteShell when student is signed in so public navbar/promo chrome hides cleanly
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('miratymz-portal-auth', { detail: { signedIn: Boolean(student) } }));
+    }
+  }, [student]);
+
   const loadPortalData = async (trackingId: string) => {
     setLoadingData(true);
     try {

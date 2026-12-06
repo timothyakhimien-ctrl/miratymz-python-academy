@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import {
   Terminal,
@@ -477,15 +478,17 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
               </div>
             </div>
 
-            {/* Right Column: Real Editable In-Browser Python IDE (Expandable Fullscreen) */}
-            <div className="lg:col-span-6">
-              <div
-                className={
-                  isHeroIdeFullscreen
-                    ? 'fixed inset-2 sm:inset-5 z-50 bg-slate-900 border-2 border-emerald-500/60 rounded-2xl shadow-2xl overflow-y-auto flex flex-col'
-                    : 'bg-slate-900 border border-slate-700/80 rounded-3xl shadow-2xl overflow-hidden'
-                }
-              >
+            {/* Right Column: Real Editable In-Browser Python IDE (Expandable Fullscreen via Portal) */}
+            <div className="lg:col-span-6" onClick={(e) => e.stopPropagation()}>
+              {(() => {
+                const ideCard = (
+                  <div
+                    className={
+                      isHeroIdeFullscreen
+                        ? 'w-full max-w-6xl max-h-[94vh] bg-slate-900 border-2 border-emerald-500/60 rounded-2xl shadow-2xl overflow-y-auto flex flex-col'
+                        : 'bg-slate-900 border border-slate-700/80 rounded-3xl shadow-2xl overflow-hidden'
+                    }
+                  >
                 {/* Editor Top Bar */}
                 <div className="bg-slate-950/90 px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -605,6 +608,26 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
                   )}
                 </div>
               </div>
+                );
+
+                if (isHeroIdeFullscreen && typeof document !== 'undefined') {
+                  return (
+                    <>
+                      <div className="bg-slate-900/50 border border-dashed border-emerald-500/40 rounded-3xl p-10 text-center text-xs font-bold text-emerald-300">
+                        Python IDE expanded in fullscreen mode...
+                      </div>
+                      {createPortal(
+                        <div className="fixed inset-0 z-[9999] bg-slate-950/90 backdrop-blur-sm p-2 sm:p-6 flex items-center justify-center">
+                          {ideCard}
+                        </div>,
+                        document.body
+                      )}
+                    </>
+                  );
+                }
+
+                return ideCard;
+              })()}
             </div>
           </div>
         </div>

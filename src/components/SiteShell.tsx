@@ -18,12 +18,26 @@ export default function SiteShell({
 }) {
   const pathname = usePathname();
   const isAdminRoute = pathname?.startsWith('/miraadmintymz') || pathname?.startsWith('/admin');
+  const isPortalRoute = pathname?.startsWith('/portal');
+  const [isPortalSignedIn, setIsPortalSignedIn] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Close mobile menu on route change
+  // Close mobile menu on route change & sync portal auth state
   useEffect(() => {
     setMobileMenuOpen(false);
+    if (typeof window !== 'undefined') {
+      setIsPortalSignedIn(Boolean(localStorage.getItem('miratymz_portal_student')));
+    }
   }, [pathname]);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const custom = e as CustomEvent<{ signedIn?: boolean }>;
+      setIsPortalSignedIn(Boolean(custom.detail?.signedIn));
+    };
+    window.addEventListener('miratymz-portal-auth', handler);
+    return () => window.removeEventListener('miratymz-portal-auth', handler);
+  }, []);
 
   // Promotional Urgency & Countdown State - initialized from server data to prevent flash of wrong content
   const [promo, setPromo] = useState<{
@@ -105,11 +119,11 @@ export default function SiteShell({
     return () => clearInterval(interval);
   }, [promo.expiresAt, promo.enabled]);
 
-  // If in staff admin portal, render clean isolated layout without student navbar/footer
-  if (isAdminRoute) {
+  // If in staff admin portal OR signed-in Student Portal, render clean isolated layout without public promo/navbar/footer
+  if (isAdminRoute || (isPortalRoute && isPortalSignedIn)) {
     return (
       <main className="flex-1 bg-slate-100 min-h-screen">
-        <BrandIntroOverlay variant="admin" />
+        {isAdminRoute && <BrandIntroOverlay variant="admin" />}
         {children}
       </main>
     );
@@ -190,6 +204,9 @@ export default function SiteShell({
             </Link>
             <Link href="/#curriculum" className="hover:text-brand-700 transition">
               8-Week Curriculum
+            </Link>
+            <Link href="/#revision-videos" className="hover:text-brand-700 transition">
+              Class Recordings
             </Link>
             <Link href="/#pricing" className="hover:text-brand-700 transition">
               Fees &amp; Offers
@@ -294,6 +311,12 @@ export default function SiteShell({
           >
             <span>8-Week Roadmap</span>
           </Link>
+          <Link
+            href="/#revision-videos"
+            className="inline-flex items-center gap-1 bg-white border border-slate-200 text-slate-800 text-[11px] font-bold px-3 py-1.5 rounded-full whitespace-nowrap shrink-0"
+          >
+            <span>Class Recordings</span>
+          </Link>
         </div>
 
         {/* Compact 2-Column Mobile Navigation Drawer */}
@@ -336,9 +359,16 @@ export default function SiteShell({
                 8-Week Syllabus
               </Link>
               <Link
-                href="/#faq"
+                href="/#revision-videos"
                 onClick={() => setMobileMenuOpen(false)}
                 className="px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 hover:bg-slate-100 transition text-center"
+              >
+                Class Recordings
+              </Link>
+              <Link
+                href="/#faq"
+                onClick={() => setMobileMenuOpen(false)}
+                className="col-span-2 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 hover:bg-slate-100 transition text-center"
               >
                 FAQ
               </Link>
