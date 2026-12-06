@@ -255,6 +255,42 @@ function RegisterForm({ initialPromo }: { initialPromo?: PublicPromoData }) {
     if (errorMsg) setErrorMsg('');
   };
 
+  // Track registration start, restore saved draft fields, & mark incomplete journey
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    localStorage.setItem('miratymz_journey_reg_started', '1');
+    try {
+      const savedDraft = JSON.parse(localStorage.getItem('miratymz_reg_draft') || 'null');
+      if (savedDraft) {
+        if (savedDraft.fullName && !fullName) setFullName(savedDraft.fullName);
+        if (savedDraft.email && !email) setEmail(savedDraft.email);
+        if (savedDraft.phone && !phone) setPhone(savedDraft.phone);
+        if (savedDraft.institution && !institution) setInstitution(savedDraft.institution);
+        if (savedDraft.department && !department) setDepartment(savedDraft.department);
+        if (savedDraft.learningGoals && !learningGoals) setLearningGoals(savedDraft.learningGoals);
+      }
+    } catch {}
+    if (!sessionStorage.getItem('miratymz_tracked_reg_start')) {
+      sessionStorage.setItem('miratymz_tracked_reg_start', '1');
+      fetch('/api/growth/track', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ event: 'registration_start' }),
+      }).catch(() => {});
+    }
+  }, []);
+
+  // Auto-save form draft so returning visitors never lose typed details
+  useEffect(() => {
+    if (typeof window === 'undefined' || step !== 1) return;
+    if (fullName || email || phone || institution || department || learningGoals) {
+      localStorage.setItem(
+        'miratymz_reg_draft',
+        JSON.stringify({ fullName, email, phone, institution, department, learningGoals })
+      );
+    }
+  }, [fullName, email, phone, institution, department, learningGoals, step]);
+
   // Handle Step 1 Submit
   const handleStep1Submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -334,12 +370,19 @@ function RegisterForm({ initialPromo }: { initialPromo?: PublicPromoData }) {
           schoolId: category === 'school' ? selectedSchoolId : undefined,
           schoolCode: category === 'school' ? schoolCodeInput.trim() : undefined,
           classLevel: category === 'school' ? classLevel : undefined,
+          referralCode: typeof window !== 'undefined' ? localStorage.getItem('miratymz_ref') || undefined : undefined,
         }),
       });
 
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || 'Failed to submit details');
+      }
+
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('miratymz_journey_reg_started');
+        localStorage.removeItem('miratymz_reg_draft');
+        localStorage.setItem('miratymz_journey_registered', '1');
       }
 
       setTrackingId(data.trackingId);

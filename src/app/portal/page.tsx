@@ -23,8 +23,12 @@ import {
   ExternalLink,
   PanelLeftClose,
   PanelLeftOpen,
+  Award,
+  Share2,
+  Sparkles,
 } from 'lucide-react';
 import PyodideRunner from '@/components/PyodideRunner';
+import AmbassadorHubModal from '@/components/AmbassadorHubModal';
 
 interface StudentSession {
   tracking_id: string;
@@ -76,7 +80,11 @@ export default function StudentPortalPage() {
   const [lessons, setLessons] = useState<LessonItem[]>([]);
   const [selectedLessonId, setSelectedLessonId] = useState<number>(1);
   const [dashboardData, setDashboardData] = useState<any>(null);
+  const [classSchedule, setClassSchedule] = useState<any[]>([]);
+  const [studyStreak, setStudyStreak] = useState<number>(1);
+  const [milestoneCopied, setMilestoneCopied] = useState(false);
   const [loadingData, setLoadingData] = useState(false);
+  const [ambassadorModalOpen, setAmbassadorModalOpen] = useState(false);
 
   // Student Notepad
   const [noteText, setNoteText] = useState('');
@@ -106,17 +114,34 @@ export default function StudentPortalPage() {
   const loadPortalData = async (trackingId: string) => {
     setLoadingData(true);
     try {
-      const [dashRes, currRes] = await Promise.all([
+      const [dashRes, currRes, schedRes] = await Promise.all([
         fetch(`/api/lms/portal/dashboard?tracking_id=${encodeURIComponent(trackingId)}&_t=${Date.now()}`, {
           cache: 'no-store',
         }),
         fetch(`/api/lms/portal/curriculum?tracking_id=${encodeURIComponent(trackingId)}&_t=${Date.now()}`, {
           cache: 'no-store',
         }),
+        fetch(`/api/growth/schedule?_t=${Date.now()}`, { cache: 'no-store' }),
       ]);
       const dashJson = await dashRes.json();
       const currJson = await currRes.json();
+      const schedJson = await schedRes.json();
       if (dashRes.ok) setDashboardData(dashJson);
+      if (schedRes.ok && Array.isArray(schedJson.class_schedule)) {
+        setClassSchedule(schedJson.class_schedule);
+      }
+      if (typeof window !== 'undefined') {
+        const today = new Date().toISOString().slice(0, 10);
+        const lastVisit = localStorage.getItem('miratymz_portal_last_day');
+        let s = Number(localStorage.getItem('miratymz_portal_streak') || '1');
+        if (lastVisit && lastVisit !== today) {
+          const diffDays = Math.round((new Date(today).getTime() - new Date(lastVisit).getTime()) / 86400000);
+          s = diffDays === 1 ? s + 1 : 1;
+        }
+        localStorage.setItem('miratymz_portal_last_day', today);
+        localStorage.setItem('miratymz_portal_streak', String(s));
+        setStudyStreak(s);
+      }
       if (currRes.ok && Array.isArray(currJson.lessons)) {
         setLessons(currJson.lessons);
         if (currJson.lessons.length > 0 && !currJson.lessons.some((l: LessonItem) => l.id === selectedLessonId)) {
@@ -541,6 +566,133 @@ export default function StudentPortalPage() {
                     </div>
                   </div>
                 </div>
+
+                {/* Learning Milestones & Code Ambassador Card */}
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                  <div className="lg:col-span-2 bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
+                        <Award className="w-5 h-5 text-gold-500" />
+                        <span>Learning Milestones &amp; {studyStreak}-Day Streak</span>
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const shareUrl = `https://miratymz-python-academy.vercel.app/quiz?ref=${encodeURIComponent(student.tracking_id)}`;
+                          const text = `🚀 I'm ${summary.progress_percent}% through the MiraTymz 8-Week Python Mastery Track (${summary.completed_lessons}/${summary.total_lessons} modules completed, ${studyStreak}-day streak)! Try the Python Quiz here: ${shareUrl}`;
+                          if (navigator.share) {
+                            navigator.share({ title: 'My MiraTymz Python Progress', text, url: shareUrl }).catch(() => {});
+                          } else {
+                            navigator.clipboard?.writeText(text);
+                            setMilestoneCopied(true);
+                            setTimeout(() => setMilestoneCopied(false), 2500);
+                          }
+                        }}
+                        className="text-xs font-extrabold text-brand-800 bg-brand-50 hover:bg-brand-100 border border-brand-200 px-3 py-1.5 rounded-xl transition inline-flex items-center gap-1.5"
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                        <span>{milestoneCopied ? 'Copied!' : 'Share Progress'}</span>
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      {[
+                        {
+                          title: 'First Step',
+                          desc: 'Complete 1+ module',
+                          earned: summary.completed_lessons >= 1,
+                        },
+                        {
+                          title: 'Code Builder',
+                          desc: 'Submit in Code Lab',
+                          earned: lessons.some((l) => l.code_state?.submitted_code || l.code_state?.status === 'Passed'),
+                        },
+                        {
+                          title: 'Halfway Scholar',
+                          desc: '50%+ course progress',
+                          earned: summary.progress_percent >= 50,
+                        },
+                        {
+                          title: '8-Week Finisher',
+                          desc: '100% modules done',
+                          earned: summary.progress_percent >= 100,
+                        },
+                      ].map((m) => (
+                        <div
+                          key={m.title}
+                          className={`p-3.5 rounded-2xl border text-center space-y-1 transition ${
+                            m.earned
+                              ? 'bg-emerald-50 border-emerald-300 text-emerald-950 shadow-sm'
+                              : 'bg-slate-50 border-slate-200 text-slate-400 opacity-75'
+                          }`}
+                        >
+                          <div className="text-xs font-black">{m.title}</div>
+                          <div className="text-[10px] font-semibold">{m.desc}</div>
+                          <span
+                            className={`inline-block text-[9px] font-black uppercase px-2 py-0.5 rounded-full ${
+                              m.earned ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'
+                            }`}
+                          >
+                            {m.earned ? 'Unlocked' : 'Locked'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="bg-gradient-to-br from-brand-950 via-slate-900 to-emerald-950 text-white rounded-3xl p-6 shadow-sm flex flex-col justify-between gap-4 border border-emerald-500/30">
+                    <div className="space-y-1.5">
+                      <div className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-gold-400">
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>Code Ambassador</span>
+                      </div>
+                      <h3 className="text-base font-black">Invite Classmates</h3>
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        Share your personal quiz &amp; academy link using your Tracking ID and earn Ambassador recognition!
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setAmbassadorModalOpen(true)}
+                      className="w-full bg-gold-500 hover:bg-gold-400 text-brand-950 font-black text-xs py-3 rounded-xl transition inline-flex items-center justify-center gap-2"
+                    >
+                      <Share2 className="w-4 h-4" />
+                      <span>Open Ambassador Hub</span>
+                    </button>
+                  </div>
+                </div>
+
+                <AmbassadorHubModal
+                  open={ambassadorModalOpen}
+                  onClose={() => setAmbassadorModalOpen(false)}
+                  defaultName={student.full_name}
+                  defaultTrackingId={student.tracking_id}
+                />
+
+                {/* Upcoming Live Classes & Schedule */}
+                {classSchedule.length > 0 && (
+                  <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-3">
+                    <h2 className="text-base font-black text-slate-900">
+                      Upcoming Live Classes &amp; Cohort Activities
+                    </h2>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {classSchedule.map((item) => (
+                        <div
+                          key={item.id}
+                          className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col justify-between gap-1"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-black uppercase bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">
+                              {item.week_label}
+                            </span>
+                            <span className="text-[11px] font-bold text-slate-500">{item.day_time}</span>
+                          </div>
+                          <div className="font-extrabold text-sm text-slate-900 mt-1">{item.title}</div>
+                          <div className="text-[11px] text-slate-600">{item.mode}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* Announcements & Feedback */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

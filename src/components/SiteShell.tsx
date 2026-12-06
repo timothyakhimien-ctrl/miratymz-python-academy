@@ -8,6 +8,7 @@ import type { PublicPromoData } from '@/lib/promo';
 import BrandIntroOverlay from './BrandIntroOverlay';
 import DraggableWhatsApp from './DraggableWhatsApp';
 import { SantaCapIcon, isChristmasPeriod } from './ChristmasSnow';
+import AmbassadorHubModal from './AmbassadorHubModal';
 
 export default function SiteShell({
   children,
@@ -21,12 +22,69 @@ export default function SiteShell({
   const isPortalRoute = pathname?.startsWith('/portal');
   const [isPortalSignedIn, setIsPortalSignedIn] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [ambassadorModalOpen, setAmbassadorModalOpen] = useState(false);
+  const [journeyNudge, setJourneyNudge] = useState<{ text: string; href: string; cta: string } | null>(null);
 
-  // Close mobile menu on route change & sync portal auth state
+  // Close mobile menu on route change, sync portal auth, track referral & page_view, and compute smart nudge
   useEffect(() => {
     setMobileMenuOpen(false);
-    if (typeof window !== 'undefined') {
-      setIsPortalSignedIn(Boolean(localStorage.getItem('miratymz_portal_student')));
+    if (typeof window === 'undefined') return;
+    setIsPortalSignedIn(Boolean(localStorage.getItem('miratymz_portal_student')));
+
+    // 1. Capture ?ref=AMB_CODE
+    const params = new URLSearchParams(window.location.search);
+    const refParam = params.get('ref');
+    if (refParam && refParam.trim()) {
+      const cleanRef = refParam.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20);
+      if (cleanRef) {
+        localStorage.setItem('miratymz_ref', cleanRef);
+        const refKey = `miratymz_ref_clicked_${cleanRef}`;
+        if (!sessionStorage.getItem(refKey)) {
+          sessionStorage.setItem(refKey, '1');
+          fetch('/api/growth/track', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ event: 'referral_click', ref_code: cleanRef }),
+          }).catch(() => {});
+        }
+      }
+    }
+
+    // 2. Deduplicated privacy-first page_view tracking per route per session
+    const routePath = pathname || '/';
+    const pvKey = `miratymz_pv_${routePath}`;
+    if (!sessionStorage.getItem(pvKey)) {
+      sessionStorage.setItem(pvKey, '1');
+      const isReturning = Boolean(localStorage.getItem('miratymz_visited_before'));
+      localStorage.setItem('miratymz_visited_before', '1');
+      fetch('/api/growth/track', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ event: 'page_view', route: routePath, returning: isReturning }),
+      }).catch(() => {});
+    }
+
+    // 3. Context-aware, non-spammy Journey Nudge (only on /, /courses, or /quiz)
+    const dismissed = sessionStorage.getItem('miratymz_nudge_dismissed');
+    const alreadyReg = localStorage.getItem('miratymz_journey_registered');
+    if (dismissed || alreadyReg || !['/', '/courses'].includes(routePath)) {
+      setJourneyNudge(null);
+      return;
+    }
+    if (localStorage.getItem('miratymz_journey_reg_started')) {
+      setJourneyNudge({
+        text: 'Left off on your Python registration?',
+        href: '/register',
+        cta: 'Resume Enrollment',
+      });
+    } else if (localStorage.getItem('miratymz_journey_quiz_done')) {
+      setJourneyNudge({
+        text: 'Enjoyed the Python Quiz? Join our 8-week cohort!',
+        href: '/register',
+        cta: 'Enroll Now',
+      });
+    } else {
+      setJourneyNudge(null);
     }
   }, [pathname]);
 
@@ -210,6 +268,9 @@ export default function SiteShell({
             <Link href="/#pricing" className="hover:text-brand-700 transition">
               Fees &amp; Offers
             </Link>
+            <Link href="/ambassador" className="hover:text-emerald-700 transition font-bold text-emerald-700">
+              Ambassadors
+            </Link>
             <Link
               href="/portal"
               className="hover:text-emerald-700 transition font-extrabold text-emerald-800 inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl"
@@ -367,9 +428,16 @@ export default function SiteShell({
               <Link
                 href="/#faq"
                 onClick={() => setMobileMenuOpen(false)}
-                className="col-span-2 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 hover:bg-slate-100 transition text-center"
+                className="px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 hover:bg-slate-100 transition text-center"
               >
                 FAQ
+              </Link>
+              <Link
+                href="/ambassador"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2.5 rounded-xl text-xs font-extrabold text-emerald-900 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 transition text-center"
+              >
+                Ambassadors
               </Link>
             </div>
 
@@ -408,6 +476,35 @@ export default function SiteShell({
           {/* DRAGGABLE FLOATING WHATSAPP CHAT WIDGET                      */}
           {/* ============================================================ */}
           <DraggableWhatsApp whatsappUrl={whatsappUrl} />
+
+          {/* Context-Aware, Dismissible Journey Nudge (Positioned above bottom bar on mobile to never collide with WhatsApp widget) */}
+          {journeyNudge && (
+            <div className="fixed bottom-20 left-3 right-3 sm:right-auto sm:bottom-5 sm:left-6 z-40 sm:max-w-xs bg-brand-950/95 backdrop-blur border border-emerald-500/40 text-white rounded-2xl px-3.5 py-2.5 shadow-2xl flex items-center justify-between gap-2.5 text-xs">
+              <span className="text-slate-200 font-semibold leading-snug">{journeyNudge.text}</span>
+              <Link
+                href={journeyNudge.href}
+                className="bg-emerald-500 hover:bg-emerald-400 text-brand-950 font-black px-2.5 py-1.5 rounded-xl whitespace-nowrap shrink-0 transition"
+              >
+                {journeyNudge.cta}
+              </Link>
+              <button
+                type="button"
+                aria-label="Dismiss tip"
+                onClick={() => {
+                  sessionStorage.setItem('miratymz_nudge_dismissed', '1');
+                  setJourneyNudge(null);
+                }}
+                className="text-slate-400 hover:text-white p-0.5 shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          <AmbassadorHubModal
+            open={ambassadorModalOpen}
+            onClose={() => setAmbassadorModalOpen(false)}
+          />
 
           {/* Footer */}
       <footer className="bg-brand-950 text-slate-300 border-t border-brand-900 pt-16 pb-12 mt-20">
@@ -501,6 +598,13 @@ export default function SiteShell({
               <Link href="/status" className="hover:text-slate-300 transition">
                 Verification Portal
               </Link>
+              <button
+                type="button"
+                onClick={() => setAmbassadorModalOpen(true)}
+                className="text-emerald-400 hover:text-emerald-300 font-bold transition"
+              >
+                Code Ambassador Programme
+              </button>
             </div>
           </div>
         </div>
