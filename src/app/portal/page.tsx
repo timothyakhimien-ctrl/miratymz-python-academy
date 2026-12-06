@@ -63,6 +63,7 @@ type PortalTab = 'dashboard' | 'curriculum' | 'classroom' | 'notepad' | 'codelab
 
 export default function StudentPortalPage() {
   const [student, setStudent] = useState<StudentSession | null>(null);
+  const [authHydrated, setAuthHydrated] = useState(false);
   const [trackingInput, setTrackingInput] = useState('');
   const [contactInput, setContactInput] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
@@ -92,14 +93,15 @@ export default function StudentPortalPage() {
         localStorage.removeItem('miratymz_portal_student');
       }
     }
+    setAuthHydrated(true);
   }, []);
 
-  // Notify SiteShell when student is signed in so public navbar/promo chrome hides cleanly
+  // Notify SiteShell after hydration when student signs in/out
   useEffect(() => {
-    if (typeof window !== 'undefined') {
+    if (authHydrated && typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('miratymz-portal-auth', { detail: { signedIn: Boolean(student) } }));
     }
-  }, [student]);
+  }, [student, authHydrated]);
 
   const loadPortalData = async (trackingId: string) => {
     setLoadingData(true);

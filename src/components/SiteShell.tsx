@@ -119,24 +119,23 @@ export default function SiteShell({
     return () => clearInterval(interval);
   }, [promo.expiresAt, promo.enabled]);
 
-  // If in staff admin portal OR signed-in Student Portal, render clean isolated layout without public promo/navbar/footer
-  if (isAdminRoute || (isPortalRoute && isPortalSignedIn)) {
-    return (
-      <main className="flex-1 bg-slate-100 min-h-screen">
-        {isAdminRoute && <BrandIntroOverlay variant="admin" />}
-        {children}
-      </main>
-    );
-  }
-
   // WhatsApp DM prefilled URL
   const whatsappUrl =
     'https://wa.me/2348168575186?text=Hello%20MiraTymz%20Academy%2C%20I%20have%20an%20inquiry%20regarding%20the%20Python%20Mastery%20Training.';
 
+  const hidePublicChrome = isAdminRoute || (isPortalRoute && isPortalSignedIn);
+
   return (
     <>
-      <BrandIntroOverlay variant="student" />
-      {/* Top Notification Bar with Live Urgency Countdown */}
+      {isAdminRoute ? (
+        <BrandIntroOverlay variant="admin" />
+      ) : !hidePublicChrome ? (
+        <BrandIntroOverlay variant="student" />
+      ) : null}
+
+      {!hidePublicChrome && (
+        <>
+          {/* Top Notification Bar with Live Urgency Countdown */}
       <div className="bg-gradient-to-r from-brand-950 via-slate-900 to-brand-950 text-brand-300 text-xs py-2 px-3 text-center font-medium border-b border-brand-900/60 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 leading-tight">
         {!timeLeft.isExpired ? (
           <>
@@ -395,16 +394,22 @@ export default function SiteShell({
           </div>
         )}
       </header>
+        </>
+      )}
 
-      {/* Main Content */}
-      <main className="flex-1">{children}</main>
+      {/* Main Content (always rendered in the same tree position to prevent remounting on auth change) */}
+      <main className={hidePublicChrome ? 'flex-1 bg-slate-100 min-h-screen' : 'flex-1'}>
+        {children}
+      </main>
 
-      {/* ============================================================ */}
-      {/* DRAGGABLE FLOATING WHATSAPP CHAT WIDGET                      */}
-      {/* ============================================================ */}
-      <DraggableWhatsApp whatsappUrl={whatsappUrl} />
+      {!hidePublicChrome && (
+        <>
+          {/* ============================================================ */}
+          {/* DRAGGABLE FLOATING WHATSAPP CHAT WIDGET                      */}
+          {/* ============================================================ */}
+          <DraggableWhatsApp whatsappUrl={whatsappUrl} />
 
-      {/* Footer */}
+          {/* Footer */}
       <footer className="bg-brand-950 text-slate-300 border-t border-brand-900 pt-16 pb-12 mt-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-10 pb-12 border-b border-brand-900/60">
@@ -500,6 +505,8 @@ export default function SiteShell({
           </div>
         </div>
       </footer>
+        </>
+      )}
     </>
   );
 }
