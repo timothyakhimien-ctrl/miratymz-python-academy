@@ -4,62 +4,76 @@ import { useState, useRef } from 'react';
 import { MessageCircle, GripVertical } from 'lucide-react';
 
 export default function DraggableWhatsApp({ whatsappUrl }: { whatsappUrl: string }) {
-  // Offset from initial bottom-right anchor (0, 0)
   const [pos, setPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
 
-  const dragStartRef = useRef<{
+  const isDraggingRef = useRef(false);
+  const movedRef = useRef(false);
+  const startRef = useRef<{
     pointerX: number;
     pointerY: number;
     origX: number;
     origY: number;
-    moved: boolean;
-  } | null>(null);
+  }>({ pointerX: 0, pointerY: 0, origX: 0, origY: 0 });
+
+  const stopDrag = () => {
+    isDraggingRef.current = false;
+    setDragging(false);
+  };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLAnchorElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
+    // Only initiate drag on primary mouse button or touch
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
+    isDraggingRef.current = true;
+    movedRef.current = false;
     setDragging(true);
-    dragStartRef.current = {
+    startRef.current = {
       pointerX: e.clientX,
       pointerY: e.clientY,
       origX: pos.x,
       origY: pos.y,
-      moved: false,
     };
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLAnchorElement>) => {
-    if (!dragStartRef.current) return;
-    const dx = e.clientX - dragStartRef.current.pointerX;
-    const dy = e.clientY - dragStartRef.current.pointerY;
-
-    if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
-      dragStartRef.current.moved = true;
+    if (!isDraggingRef.current) return;
+    // On mouse, ensure button is still held down so hovering NEVER moves the widget
+    if (e.pointerType === 'mouse' && (e.buttons & 1) === 0) {
+      stopDrag();
+      return;
     }
 
-    // Clamp inside viewport bounds roughly
+    const dx = e.clientX - startRef.current.pointerX;
+    const dy = e.clientY - startRef.current.pointerY;
+
+    if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
+      movedRef.current = true;
+    }
+
     const maxLeft = -(typeof window !== 'undefined' ? window.innerWidth - 110 : 300);
     const maxUp = -(typeof window !== 'undefined' ? window.innerHeight - 90 : 500);
-    const nextX = Math.max(maxLeft, Math.min(12, dragStartRef.current.origX + dx));
-    const nextY = Math.max(maxUp, Math.min(12, dragStartRef.current.origY + dy));
+    const nextX = Math.max(maxLeft, Math.min(12, startRef.current.origX + dx));
+    const nextY = Math.max(maxUp, Math.min(12, startRef.current.origY + dy));
 
     setPos({ x: nextX, y: nextY });
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLAnchorElement>) => {
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    }
-    setDragging(false);
-    // Keep moved flag briefly for onClick check
-    setTimeout(() => {
-      dragStartRef.current = null;
-    }, 50);
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {}
+    stopDrag();
   };
 
   const handleClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    if (dragStartRef.current?.moved) {
+    if (movedRef.current) {
       e.preventDefault();
+      movedRef.current = false;
     }
   };
 
@@ -69,10 +83,12 @@ export default function DraggableWhatsApp({ whatsappUrl }: { whatsappUrl: string
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Drag or click to chat on WhatsApp with MiraTymz Admissions"
-      title="Drag to move anywhere • Click to chat on WhatsApp"
+      title="Hold & drag to move • Click to chat on WhatsApp"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
+      onPointerCancel={stopDrag}
+      onLostPointerCapture={stopDrag}
       onClick={handleClick}
       style={{
         transform: `translate3d(${pos.x}px, ${pos.y}px, 0)`,
@@ -89,7 +105,7 @@ export default function DraggableWhatsApp({ whatsappUrl }: { whatsappUrl: string
       </span>
       <MessageCircle className="w-5 h-5 text-white shrink-0" />
       <div className="hidden sm:flex flex-col text-left leading-tight">
-        <span className="text-[10px] font-semibold text-emerald-100">Need Help? (Drag me)</span>
+        <span className="text-[10px] font-semibold text-emerald-100">Need Help? (Hold &amp; Drag)</span>
         <span className="text-xs font-black tracking-wide whitespace-nowrap">WhatsApp MiraTymz</span>
       </div>
     </a>

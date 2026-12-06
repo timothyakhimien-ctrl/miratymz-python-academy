@@ -47,6 +47,7 @@ import {
 } from 'lucide-react';
 import { formatNaira } from '@/lib/utils';
 import AdminLmsPanel from '@/components/AdminLmsPanel';
+import { SantaCapIcon, isChristmasPeriod } from '@/components/ChristmasSnow';
 
 interface SchoolData {
   id: string;
@@ -703,9 +704,8 @@ export default function AdminPage() {
         </button>
       </div>
 
-      {/* CLAUDE-STYLE INDEPENDENT, COLLAPSIBLE & HOVER-EXPANDABLE EXECUTIVE SIDEBAR */}
+      {/* CLAUDE-STYLE INDEPENDENT, COLLAPSIBLE & EXACT-ICON HOVER EXECUTIVE SIDEBAR */}
       <aside
-        onMouseEnter={() => setAdminSidebarHovered(true)}
         onMouseLeave={() => setAdminSidebarHovered(false)}
         className={`${
           adminSidebarOpen ? 'flex' : 'hidden'
@@ -722,8 +722,14 @@ export default function AdminPage() {
             )}
             <button
               type="button"
-              onClick={() => setAdminSidebarPinned((p) => !p)}
-              title={adminSidebarPinned ? 'Collapse sidebar (hover to peek)' : 'Pin sidebar open'}
+              onMouseEnter={() => {
+                if (!adminSidebarPinned) setAdminSidebarHovered(true);
+              }}
+              onClick={() => {
+                setAdminSidebarPinned((p) => !p);
+                setAdminSidebarHovered(false);
+              }}
+              title={adminSidebarPinned ? 'Collapse sidebar' : 'Hover or click to pin sidebar open'}
               className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition mx-auto lg:mx-0"
             >
               {adminSidebarPinned ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
@@ -844,7 +850,10 @@ export default function AdminPage() {
         {/* Executive Workspace Header */}
         <div className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-brand-900 text-gold-400 flex items-center justify-center shrink-0 shadow">
+            <div className="relative w-11 h-11 rounded-2xl bg-brand-900 text-gold-400 flex items-center justify-center shrink-0 shadow">
+              {isChristmasPeriod() && (
+                <SantaCapIcon className="w-6 h-6 absolute -top-3 -right-2 rotate-12 pointer-events-none" />
+              )}
               <Shield className="w-5 h-5" />
             </div>
             <div>
@@ -867,7 +876,7 @@ export default function AdminPage() {
             className="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-4 py-2.5 rounded-xl transition inline-flex items-center gap-1.5 self-start sm:self-auto"
           >
             <RefreshCw className="w-3.5 h-3.5" />
-            <span>Sync Live Data</span>
+            <span>Refresh Data</span>
           </button>
         </div>
 

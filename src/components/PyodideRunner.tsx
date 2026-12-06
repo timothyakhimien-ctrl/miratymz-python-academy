@@ -11,6 +11,8 @@ import {
   Terminal,
   MessageSquare,
   Save,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import PythonCodeEditor from './PythonCodeEditor';
 
@@ -60,6 +62,7 @@ export default function PyodideRunner({
   const [submitting, setSubmitting] = useState(false);
   const [status, setStatus] = useState(initialStatus || 'Not Started');
   const [submitMsg, setSubmitMsg] = useState('');
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const lastSavedRef = useRef(initialCode || starterCode || '');
 
@@ -226,7 +229,13 @@ json.dumps({"stdout": _stdout.getvalue(), "stderr": _stderr.getvalue() + _err_ms
   };
 
   return (
-    <div className="bg-slate-950 text-slate-100 rounded-2xl border border-slate-800 overflow-hidden shadow-xl">
+    <div
+      className={
+        isFullscreen
+          ? 'fixed inset-2 sm:inset-5 z-50 bg-slate-950 text-slate-100 rounded-2xl border-2 border-emerald-500/60 overflow-y-auto shadow-2xl flex flex-col'
+          : 'bg-slate-950 text-slate-100 rounded-2xl border border-slate-800 overflow-hidden shadow-xl'
+      }
+    >
       {/* Toolbar */}
       <div className="bg-slate-900 px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
@@ -263,6 +272,15 @@ json.dumps({"stdout": _stdout.getvalue(), "stderr": _stderr.getvalue() + _err_ms
             <RotateCcw className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Reset</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setIsFullscreen((f) => !f)}
+            className="text-xs font-bold text-gold-400 hover:text-gold-300 bg-slate-800 hover:bg-slate-700 px-2.5 py-1.5 rounded-lg transition inline-flex items-center gap-1"
+            title={isFullscreen ? 'Exit Fullscreen' : 'Expand IDE Fullscreen'}
+          >
+            {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            <span className="hidden sm:inline">{isFullscreen ? 'Exit Fullscreen' : 'Expand'}</span>
+          </button>
         </div>
       </div>
 
@@ -271,7 +289,7 @@ json.dumps({"stdout": _stdout.getvalue(), "stderr": _stderr.getvalue() + _err_ms
         <PythonCodeEditor
           value={code}
           onChange={setCode}
-          rows={11}
+          rows={isFullscreen ? 18 : 11}
           placeholder="# Write your Python code here..."
           ariaLabel="Student Portal Python Code Editor"
         />

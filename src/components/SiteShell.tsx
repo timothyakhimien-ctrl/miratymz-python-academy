@@ -7,6 +7,7 @@ import { Terminal, ShieldCheck, Mail, Phone, MapPin, MessageCircle, Flame, Clock
 import type { PublicPromoData } from '@/lib/promo';
 import BrandIntroOverlay from './BrandIntroOverlay';
 import DraggableWhatsApp from './DraggableWhatsApp';
+import { SantaCapIcon, isChristmasPeriod } from './ChristmasSnow';
 
 export default function SiteShell({
   children,
@@ -161,9 +162,12 @@ export default function SiteShell({
       {/* Navigation Header */}
       <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
-          {/* Logo */}
+          {/* Logo with Seasonal Christmas Cap (through Dec 30) */}
           <Link href="/" className="flex items-center gap-2 sm:gap-3 group min-w-0">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-brand-900 border border-brand-700 flex items-center justify-center shadow-md group-hover:bg-brand-800 transition shrink-0">
+            <div className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-brand-900 border border-brand-700 flex items-center justify-center shadow-md group-hover:bg-brand-800 transition shrink-0">
+              {isChristmasPeriod() && (
+                <SantaCapIcon className="w-6 h-6 absolute -top-3 -right-2 rotate-12 pointer-events-none drop-shadow" />
+              )}
               <Terminal className="w-4 h-4 sm:w-5 sm:h-5 text-brand-400" />
             </div>
             <div className="flex flex-col min-w-0">
@@ -292,71 +296,59 @@ export default function SiteShell({
           </Link>
         </div>
 
-        {/* Mobile Navigation Drawer */}
+        {/* Compact 2-Column Mobile Navigation Drawer */}
         {mobileMenuOpen && (
-          <div className="md:hidden bg-white border-t border-slate-200 px-4 py-4 space-y-2 shadow-lg animate-in fade-in slide-in-from-top-2 duration-200">
-            <Link
-              href="/courses"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block px-3.5 py-2.5 rounded-xl text-sm font-bold text-brand-900 bg-brand-50/70 hover:bg-brand-100 transition"
-            >
-              Course Catalog (All Tracks)
-            </Link>
-            <Link
-              href="/portal"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block px-3.5 py-2.5 rounded-xl text-sm font-bold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 transition"
-            >
-              Student Learning Portal
-            </Link>
-            <Link
-              href="/quiz"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block px-3.5 py-2.5 rounded-xl text-sm font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 transition"
-            >
-              Python Poll Quiz Challenge
-            </Link>
-            <Link
-              href="/#pricing"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block px-3.5 py-2.5 rounded-xl text-sm font-bold text-slate-800 hover:bg-brand-50 hover:text-brand-800 transition"
-            >
-              Fees &amp; Enrollment Tracks
-            </Link>
-            <Link
-              href="/#curriculum"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block px-3.5 py-2.5 rounded-xl text-sm font-bold text-slate-800 hover:bg-brand-50 hover:text-brand-800 transition"
-            >
-              8-Week Curriculum
-            </Link>
-            <Link
-              href="/#why-python"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block px-3.5 py-2.5 rounded-xl text-sm font-bold text-slate-800 hover:bg-brand-50 hover:text-brand-800 transition"
-            >
-              Why Python?
-            </Link>
-            <Link
-              href="/#faq"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block px-3.5 py-2.5 rounded-xl text-sm font-bold text-slate-800 hover:bg-brand-50 hover:text-brand-800 transition"
-            >
-              Frequently Asked Questions (FAQ)
-            </Link>
-            <Link
-              href="/status"
-              onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-bold text-brand-800 bg-brand-50 border border-brand-200 transition"
-            >
-              <FileText className="w-4 h-4 text-brand-700 shrink-0" />
-              <span>Paid Course Guide &amp; Status</span>
-            </Link>
-            <div className="pt-2 border-t border-slate-100 grid grid-cols-2 gap-2">
+          <div className="md:hidden bg-white border-t border-slate-200 px-3.5 py-3.5 space-y-2.5 shadow-xl animate-in fade-in slide-in-from-top-2 duration-200">
+            <div className="grid grid-cols-2 gap-2">
+              <Link
+                href="/courses"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2.5 rounded-xl text-xs font-extrabold text-brand-900 bg-brand-50 border border-brand-100 hover:bg-brand-100 transition text-center"
+              >
+                Course Catalog
+              </Link>
+              <Link
+                href="/portal"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2.5 rounded-xl text-xs font-extrabold text-emerald-900 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 transition text-center"
+              >
+                Student Portal
+              </Link>
+              <Link
+                href="/quiz"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2.5 rounded-xl text-xs font-extrabold text-amber-900 bg-amber-50 border border-amber-200 hover:bg-amber-100 transition text-center"
+              >
+                Python Quiz
+              </Link>
+              <Link
+                href="/#pricing"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 hover:bg-slate-100 transition text-center"
+              >
+                Fees &amp; Tracks
+              </Link>
+              <Link
+                href="/#curriculum"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 hover:bg-slate-100 transition text-center"
+              >
+                8-Week Syllabus
+              </Link>
+              <Link
+                href="/#faq"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 hover:bg-slate-100 transition text-center"
+              >
+                FAQ
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 pt-1.5 border-t border-slate-100">
               <Link
                 href="/status"
                 onClick={() => setMobileMenuOpen(false)}
-                className="text-center text-xs font-bold py-2.5 px-3 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 transition"
+                className="text-center text-xs font-bold py-2 px-3 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 transition"
               >
                 Check Status
               </Link>
@@ -365,7 +357,7 @@ export default function SiteShell({
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => setMobileMenuOpen(false)}
-                className="text-center text-xs font-bold py-2.5 px-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 hover:bg-emerald-100 transition"
+                className="text-center text-xs font-bold py-2 px-3 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 transition"
               >
                 WhatsApp DM
               </a>

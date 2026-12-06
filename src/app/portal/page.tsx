@@ -209,15 +209,39 @@ export default function StudentPortalPage() {
   // =================================================================
   if (!student) {
     return (
-      <div className="min-h-[82vh] bg-slate-50 flex items-center justify-center px-4 py-12">
-        <div className="max-w-md w-full bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 shadow-xl space-y-6">
-          <div className="text-center space-y-2">
-            <div className="w-12 h-12 rounded-2xl bg-brand-900 text-gold-400 flex items-center justify-center mx-auto shadow">
-              <Lock className="w-6 h-6" />
+      <div className="min-h-[82vh] bg-slate-50 flex items-center justify-center px-4 py-8 sm:py-12">
+        <div className="max-w-md w-full bg-white border border-slate-200 rounded-3xl p-5 sm:p-8 shadow-xl space-y-5">
+          {/* Top Callout Banner: Immediately visible on mobile & desktop without scrolling */}
+          <div className="bg-gradient-to-r from-emerald-50 to-gold-50 border-2 border-emerald-300 rounded-2xl p-3.5 space-y-2">
+            <div className="text-xs font-black text-emerald-950">
+              Haven&apos;t registered yet?
             </div>
-            <h1 className="text-2xl font-black text-slate-900">Student Learning Portal</h1>
-            <p className="text-xs sm:text-sm text-slate-500">
-              Sign in with your approved Tracking ID and Email or WhatsApp Number to access your Video Classroom, Notepad, and Python Code Lab.
+            <p className="text-[11px] text-slate-700 leading-relaxed">
+              You need an approved <strong>Tracking ID</strong> to enter the Student Portal. Enroll now or check your existing admission status.
+            </p>
+            <div className="flex flex-wrap gap-2 pt-0.5">
+              <Link
+                href="/register"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black px-3.5 py-2 rounded-xl shadow-sm transition inline-flex items-center gap-1"
+              >
+                <span>Enroll Now &rarr;</span>
+              </Link>
+              <Link
+                href="/status"
+                className="bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-xs font-bold px-3.5 py-2 rounded-xl transition"
+              >
+                Check Status
+              </Link>
+            </div>
+          </div>
+
+          <div className="text-center space-y-1.5">
+            <div className="w-11 h-11 rounded-2xl bg-brand-900 text-gold-400 flex items-center justify-center mx-auto shadow">
+              <Lock className="w-5 h-5" />
+            </div>
+            <h1 className="text-xl sm:text-2xl font-black text-slate-900">Student Learning Portal</h1>
+            <p className="text-xs text-slate-500">
+              Already approved? Sign in with your Tracking ID and Email or WhatsApp Number.
             </p>
           </div>
 
@@ -321,9 +345,8 @@ export default function StudentPortalPage() {
         </button>
       </div>
 
-      {/* CLAUDE-STYLE INDEPENDENT, COLLAPSIBLE & HOVER-EXPANDABLE SIDEBAR */}
+      {/* CLAUDE-STYLE INDEPENDENT, COLLAPSIBLE & EXACT-ICON HOVER SIDEBAR */}
       <aside
-        onMouseEnter={() => setSidebarHovered(true)}
         onMouseLeave={() => setSidebarHovered(false)}
         className={`${
           sidebarOpen ? 'flex' : 'hidden'
@@ -332,7 +355,7 @@ export default function StudentPortalPage() {
         }`}
       >
         <div className={`${isSidebarExpanded ? 'p-5' : 'p-3'} space-y-5`}>
-          {/* Collapse / Pin Toggle Header */}
+          {/* Collapse / Pin Toggle Header: hovering ONLY this icon expands the collapsed sidebar */}
           <div className="hidden lg:flex items-center justify-between gap-2">
             {isSidebarExpanded && (
               <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
@@ -341,8 +364,14 @@ export default function StudentPortalPage() {
             )}
             <button
               type="button"
-              onClick={() => setSidebarPinned((p) => !p)}
-              title={sidebarPinned ? 'Collapse sidebar (hover to peek)' : 'Pin sidebar open'}
+              onMouseEnter={() => {
+                if (!sidebarPinned) setSidebarHovered(true);
+              }}
+              onClick={() => {
+                setSidebarPinned((p) => !p);
+                setSidebarHovered(false);
+              }}
+              title={sidebarPinned ? 'Collapse sidebar' : 'Hover or click to pin sidebar open'}
               className="p-2 rounded-xl bg-brand-900/80 hover:bg-brand-800 border border-brand-800 text-slate-300 hover:text-white transition mx-auto lg:mx-0"
             >
               {sidebarPinned ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}

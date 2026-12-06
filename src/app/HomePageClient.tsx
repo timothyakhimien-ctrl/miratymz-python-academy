@@ -26,10 +26,14 @@ import {
   Loader2,
   RotateCcw,
   AlertCircle,
+  Maximize2,
+  Minimize2,
+  PlayCircle,
 } from 'lucide-react';
 import type { PublicPromoData } from '@/lib/promo';
 import type { LmsCourse } from '@/lib/lmsStore';
 import PythonCodeEditor from '@/components/PythonCodeEditor';
+import ChristmasSnow, { isChristmasPeriod } from '@/components/ChristmasSnow';
 
 declare global {
   interface Window {
@@ -102,6 +106,9 @@ export default function HomePageClient({
   const [heroOutput, setHeroOutput] = useState(HERO_SNIPPETS[0].output);
   const [heroError, setHeroError] = useState('');
   const [heroRunning, setHeroRunning] = useState(false);
+  const [isHeroIdeFullscreen, setIsHeroIdeFullscreen] = useState(false);
+  const [snowBurst, setSnowBurst] = useState<{ x: number; y: number; id: number } | null>(null);
+  const [lockedVideoModal, setLockedVideoModal] = useState<{ week: string; title: string } | null>(null);
   const [mouseGlow, setMouseGlow] = useState<{ x: number; y: number }>({ x: 50, y: 40 });
 
   const handleSelectSnippet = (idx: number) => {
@@ -369,8 +376,14 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
           const y = Math.round(((e.clientY - rect.top) / rect.height) * 100);
           setMouseGlow({ x, y });
         }}
+        onClick={(e) => {
+          if (isChristmasPeriod()) {
+            setSnowBurst({ x: e.clientX, y: e.clientY, id: Date.now() });
+          }
+        }}
         className="relative pt-10 pb-14 sm:pt-16 sm:pb-20 bg-slate-950 text-white border-b border-slate-800 overflow-hidden"
       >
+        {isChristmasPeriod() && <ChristmasSnow burstSignal={snowBurst} />}
         {/* Subtle mouse-reactive MiraTymz emerald/gold sprinkle glow */}
         <div
           aria-hidden="true"
@@ -464,9 +477,15 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
               </div>
             </div>
 
-            {/* Right Column: Real Editable In-Browser Python IDE */}
+            {/* Right Column: Real Editable In-Browser Python IDE (Expandable Fullscreen) */}
             <div className="lg:col-span-6">
-              <div className="bg-slate-900 border border-slate-700/80 rounded-3xl shadow-2xl overflow-hidden">
+              <div
+                className={
+                  isHeroIdeFullscreen
+                    ? 'fixed inset-2 sm:inset-5 z-50 bg-slate-900 border-2 border-emerald-500/60 rounded-2xl shadow-2xl overflow-y-auto flex flex-col'
+                    : 'bg-slate-900 border border-slate-700/80 rounded-3xl shadow-2xl overflow-hidden'
+                }
+              >
                 {/* Editor Top Bar */}
                 <div className="bg-slate-950/90 px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -483,7 +502,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1.5">
                     {HERO_SNIPPETS.map((s, idx) => (
                       <button
                         key={s.id}
@@ -498,6 +517,24 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
                         {s.label}
                       </button>
                     ))}
+                    <button
+                      type="button"
+                      onClick={() => setIsHeroIdeFullscreen((f) => !f)}
+                      title={isHeroIdeFullscreen ? 'Exit Fullscreen' : 'Expand IDE Fullscreen'}
+                      className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-gold-400 transition inline-flex items-center gap-1 ml-1"
+                    >
+                      {isHeroIdeFullscreen ? (
+                        <>
+                          <Minimize2 className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">Minimize</span>
+                        </>
+                      ) : (
+                        <>
+                          <Maximize2 className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">Expand</span>
+                        </>
+                      )}
+                    </button>
                   </div>
                 </div>
 
@@ -506,7 +543,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
                   <PythonCodeEditor
                     value={heroCode}
                     onChange={setHeroCode}
-                    rows={8}
+                    rows={isHeroIdeFullscreen ? 16 : 8}
                     ariaLabel="Interactive Python Code Editor"
                   />
                 </div>
@@ -1031,6 +1068,56 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
       </section>
 
       {/* ============================================================ */}
+      {/* 5B. LOCKED REVISION VIDEO GUIDES (8 MODULES)                 */}
+      {/* ============================================================ */}
+      <section id="revision-videos" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 scroll-mt-24">
+        <div className="text-center max-w-3xl mx-auto mb-8">
+          <span className="text-xs font-bold uppercase tracking-wider text-amber-800 bg-amber-100 px-3.5 py-1 rounded-full border border-amber-200 inline-flex items-center gap-1.5">
+            <Lock className="w-3.5 h-3.5" />
+            <span>Enrolled Students Only</span>
+          </span>
+          <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-3 tracking-tight">
+            Revision Video Guides &amp; Class Recordings
+          </h2>
+          <p className="text-slate-600 mt-2 text-xs sm:text-sm leading-relaxed">
+            Every weekly topic comes with a dedicated revision video guide inside your Student Portal. Register and get approved to unlock all 8 modules.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {curriculum.map((item, idx) => (
+            <button
+              key={idx}
+              type="button"
+              onClick={() => setLockedVideoModal({ week: item.week, title: item.title })}
+              className="group text-left bg-slate-950 border border-slate-800 hover:border-gold-500/70 rounded-2xl overflow-hidden shadow-md transition-all hover:-translate-y-1 flex flex-col justify-between"
+            >
+              <div className="relative aspect-video bg-gradient-to-br from-brand-950 via-slate-900 to-emerald-950 flex flex-col items-center justify-center p-4 text-center">
+                <div className="w-11 h-11 rounded-full bg-black/60 border border-gold-400/50 text-gold-400 flex items-center justify-center group-hover:scale-110 transition shadow-lg">
+                  <Lock className="w-5 h-5" />
+                </div>
+                <span className="mt-2 text-[10px] font-black uppercase tracking-widest text-amber-300 bg-black/50 px-2.5 py-0.5 rounded-full border border-amber-500/30">
+                  Locked Video Guide
+                </span>
+                <span className="absolute top-2.5 left-2.5 text-[10px] font-black bg-emerald-600 text-white px-2 py-0.5 rounded-md">
+                  {item.week}
+                </span>
+              </div>
+              <div className="p-3.5 space-y-1 bg-white flex-1 w-full">
+                <div className="font-extrabold text-xs sm:text-sm text-slate-900 line-clamp-1">
+                  {item.title}
+                </div>
+                <div className="text-[11px] text-slate-500 flex items-center gap-1">
+                  <PlayCircle className="w-3.5 h-3.5 text-brand-700 shrink-0" />
+                  <span>Register to unlock replay</span>
+                </div>
+              </div>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* ============================================================ */}
       {/* 6. FAQ SECTION                                               */}
       {/* ============================================================ */}
       <section id="faq" className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pb-10 scroll-mt-24 w-full">
@@ -1148,6 +1235,61 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
                 type="button"
                 onClick={() => setShowGuideModal(false)}
                 className="bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold px-4 py-2.5 rounded-xl transition"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================ */}
+      {/* LOCKED REVISION VIDEO MODAL                                  */}
+      {/* ============================================================ */}
+      {lockedVideoModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setLockedVideoModal(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl space-y-5 text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-14 h-14 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
+              <Lock className="w-7 h-7" />
+            </div>
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-black uppercase tracking-wider text-amber-800 bg-amber-100 px-3 py-0.5 rounded-full">
+                {lockedVideoModal.week} &bull; Registered Students Only
+              </span>
+              <h3 className="text-lg font-black text-slate-900 pt-1">
+                {lockedVideoModal.title}
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                This revision video guide cannot be accessed until you register for the course and your admission is approved. Sign in to the Student Portal if you are already enrolled!
+              </p>
+            </div>
+            <div className="flex flex-col gap-2.5">
+              <Link
+                href="/register"
+                onClick={() => setLockedVideoModal(null)}
+                className="w-full bg-gold-500 hover:bg-gold-400 text-brand-950 font-black text-sm py-3.5 rounded-xl shadow transition flex items-center justify-center gap-2"
+              >
+                <span>Register Now to Unlock Videos</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+              <Link
+                href="/portal"
+                onClick={() => setLockedVideoModal(null)}
+                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm py-3 rounded-xl transition flex items-center justify-center gap-2"
+              >
+                <Code2 className="w-4 h-4" />
+                <span>Already Approved? Sign into Student Portal</span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => setLockedVideoModal(null)}
+                className="text-xs font-bold text-slate-500 hover:text-slate-800 py-1.5"
               >
                 Close
               </button>
