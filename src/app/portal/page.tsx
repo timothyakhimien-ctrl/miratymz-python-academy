@@ -23,8 +23,12 @@ import {
   ExternalLink,
   PanelLeftClose,
   PanelLeftOpen,
+  Award,
+  Share2,
+  Sparkles,
 } from 'lucide-react';
 import PyodideRunner from '@/components/PyodideRunner';
+import AmbassadorHubModal from '@/components/AmbassadorHubModal';
 
 interface StudentSession {
   tracking_id: string;
@@ -77,6 +81,7 @@ export default function StudentPortalPage() {
   const [selectedLessonId, setSelectedLessonId] = useState<number>(1);
   const [dashboardData, setDashboardData] = useState<any>(null);
   const [loadingData, setLoadingData] = useState(false);
+  const [ambassadorModalOpen, setAmbassadorModalOpen] = useState(false);
 
   // Student Notepad
   const [noteText, setNoteText] = useState('');
@@ -541,6 +546,87 @@ export default function StudentPortalPage() {
                     </div>
                   </div>
                 </div>
+
+                {/* Learning Milestones & Code Ambassador Card */}
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                  <div className="lg:col-span-2 bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
+                    <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
+                      <Award className="w-5 h-5 text-gold-500" />
+                      <span>Learning Milestones &amp; Badges</span>
+                    </h2>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      {[
+                        {
+                          title: 'First Step',
+                          desc: 'Complete 1+ module',
+                          earned: summary.completed_lessons >= 1,
+                        },
+                        {
+                          title: 'Code Builder',
+                          desc: 'Submit in Code Lab',
+                          earned: lessons.some((l) => l.code_state?.submitted_code || l.code_state?.status === 'Passed'),
+                        },
+                        {
+                          title: 'Halfway Scholar',
+                          desc: '50%+ course progress',
+                          earned: summary.progress_percent >= 50,
+                        },
+                        {
+                          title: '8-Week Finisher',
+                          desc: '100% modules done',
+                          earned: summary.progress_percent >= 100,
+                        },
+                      ].map((m) => (
+                        <div
+                          key={m.title}
+                          className={`p-3.5 rounded-2xl border text-center space-y-1 transition ${
+                            m.earned
+                              ? 'bg-emerald-50 border-emerald-300 text-emerald-950 shadow-sm'
+                              : 'bg-slate-50 border-slate-200 text-slate-400 opacity-75'
+                          }`}
+                        >
+                          <div className="text-xs font-black">{m.title}</div>
+                          <div className="text-[10px] font-semibold">{m.desc}</div>
+                          <span
+                            className={`inline-block text-[9px] font-black uppercase px-2 py-0.5 rounded-full ${
+                              m.earned ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'
+                            }`}
+                          >
+                            {m.earned ? 'Unlocked' : 'Locked'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="bg-gradient-to-br from-brand-950 via-slate-900 to-emerald-950 text-white rounded-3xl p-6 shadow-sm flex flex-col justify-between gap-4 border border-emerald-500/30">
+                    <div className="space-y-1.5">
+                      <div className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-gold-400">
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>Code Ambassador</span>
+                      </div>
+                      <h3 className="text-base font-black">Invite Classmates</h3>
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        Share your personal quiz &amp; academy link using your Tracking ID and earn Ambassador recognition!
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setAmbassadorModalOpen(true)}
+                      className="w-full bg-gold-500 hover:bg-gold-400 text-brand-950 font-black text-xs py-3 rounded-xl transition inline-flex items-center justify-center gap-2"
+                    >
+                      <Share2 className="w-4 h-4" />
+                      <span>Open Ambassador Hub</span>
+                    </button>
+                  </div>
+                </div>
+
+                <AmbassadorHubModal
+                  open={ambassadorModalOpen}
+                  onClose={() => setAmbassadorModalOpen(false)}
+                  defaultName={student.full_name}
+                  defaultTrackingId={student.tracking_id}
+                />
 
                 {/* Announcements & Feedback */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

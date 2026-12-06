@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getServiceSupabase } from '@/lib/supabase';
 import { verifyAdminRequest } from '@/lib/adminAuth';
+import { creditAmbassadorVerifiedEnrolment } from '@/lib/growthStore';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -59,6 +60,8 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'Failed to update VIP status: ' + error.message }, { status: 500 });
       }
 
+      creditAmbassadorVerifiedEnrolment(trackingId).catch(() => {});
+
       return NextResponse.json({
         success: true,
         message: `Student ${trackingId} marked as Joined VIP Group.`,
@@ -89,6 +92,8 @@ export async function POST(request: Request) {
       if (error) {
         return NextResponse.json({ error: 'Failed to approve registration: ' + error.message }, { status: 500 });
       }
+
+      creditAmbassadorVerifiedEnrolment(trackingId).catch(() => {});
 
       return NextResponse.json({
         success: true,

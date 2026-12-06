@@ -255,6 +255,20 @@ function RegisterForm({ initialPromo }: { initialPromo?: PublicPromoData }) {
     if (errorMsg) setErrorMsg('');
   };
 
+  // Track registration start & mark incomplete journey for context-aware nudges
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    localStorage.setItem('miratymz_journey_reg_started', '1');
+    if (!sessionStorage.getItem('miratymz_tracked_reg_start')) {
+      sessionStorage.setItem('miratymz_tracked_reg_start', '1');
+      fetch('/api/growth/track', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ event: 'registration_start' }),
+      }).catch(() => {});
+    }
+  }, []);
+
   // Handle Step 1 Submit
   const handleStep1Submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -334,12 +348,18 @@ function RegisterForm({ initialPromo }: { initialPromo?: PublicPromoData }) {
           schoolId: category === 'school' ? selectedSchoolId : undefined,
           schoolCode: category === 'school' ? schoolCodeInput.trim() : undefined,
           classLevel: category === 'school' ? classLevel : undefined,
+          referralCode: typeof window !== 'undefined' ? localStorage.getItem('miratymz_ref') || undefined : undefined,
         }),
       });
 
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || 'Failed to submit details');
+      }
+
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('miratymz_journey_reg_started');
+        localStorage.setItem('miratymz_journey_registered', '1');
       }
 
       setTrackingId(data.trackingId);

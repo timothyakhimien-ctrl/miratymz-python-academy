@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getServiceSupabase } from '@/lib/supabase';
 import { generateTrackingId } from '@/lib/utils';
 import { verifySchoolCode } from '@/lib/schools';
+import { creditAmbassadorRegistration } from '@/lib/growthStore';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -22,6 +23,7 @@ export async function POST(request: Request) {
       schoolId,
       schoolCode,
       classLevel,
+      referralCode,
     } = body;
 
     // Core validation: Full Name, Email, and Phone are always required
@@ -168,6 +170,12 @@ export async function POST(request: Request) {
           paymentMethod: 'pending',
         };
       }
+    }
+
+    if (referralCode) {
+      creditAmbassadorRegistration(trackingId, String(referralCode)).catch((e) =>
+        console.warn('Ambassador attribution error:', e)
+      );
     }
 
     return NextResponse.json({

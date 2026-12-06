@@ -129,6 +129,11 @@ export default function HomePageClient({
     setHeroRunning(true);
     setHeroOutput('');
     setHeroError('');
+    fetch('/api/growth/track', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ event: 'ide_run' }),
+    }).catch(() => {});
     try {
       if (!window.__miratymzPyodide) {
         if (!window.loadPyodide) {
@@ -1087,6 +1092,49 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
               </div>
             </div>
           ))}
+        </div>
+      </section>
+
+      {/* ============================================================ */}
+      {/* 5A. STUDENT PROJECTS & OUTCOMES SHOWCASE                     */}
+      {/* ============================================================ */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
+        <div className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-10 shadow-sm space-y-6">
+          <div className="text-center max-w-2xl mx-auto">
+            <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-3.5 py-1 rounded-full border border-emerald-200">
+              Real Outcomes &amp; Portfolio Builds
+            </span>
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-3 tracking-tight">
+              What You Will Actually Build in 8 Weeks
+            </h2>
+            <p className="text-slate-600 mt-2 text-xs sm:text-sm">
+              Every module ends with a practical Python project tested inside our in-browser Code Lab and reviewed by your mentor.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-2">
+              <div className="text-[11px] font-black uppercase tracking-wider text-brand-700">Week 3–5 Project</div>
+              <h3 className="font-extrabold text-base text-slate-900">Personal Expense Tracker (CSV/JSON)</h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Build a CLI finance manager with persistent file storage, exception handling, and category summaries.
+              </p>
+            </div>
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-2">
+              <div className="text-[11px] font-black uppercase tracking-wider text-emerald-700">Week 6 Project</div>
+              <h3 className="font-extrabold text-base text-slate-900">Departmental Student System (OOP)</h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Architect clean Python classes, inheritance, and GPA calculation logic ready for university &amp; backend projects.
+              </p>
+            </div>
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-2">
+              <div className="text-[11px] font-black uppercase tracking-wider text-amber-700">Week 7–8 Capstone</div>
+              <h3 className="font-extrabold text-base text-slate-900">Live Weather API &amp; GitHub Portfolio</h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Fetch live JSON data from REST APIs, automate tasks, and publish your capstone project to GitHub.
+              </p>
+            </div>
+          </div>
         </div>
       </section>
 
