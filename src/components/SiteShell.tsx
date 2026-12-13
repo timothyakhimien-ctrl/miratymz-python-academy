@@ -3,8 +3,9 @@
 import { useState, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { Terminal, ShieldCheck, Mail, Phone, MapPin, MessageCircle, Flame, Clock, Menu, X, FileText, ChevronDown, Code2 } from 'lucide-react';
+import { Terminal, ShieldCheck, Mail, Phone, MapPin, MessageCircle, Flame, Clock, Menu, X, FileText, ChevronDown, Code2, User as UserIcon } from 'lucide-react';
 import type { PublicPromoData } from '@/lib/promo';
+import { getBrowserSupabase } from '@/lib/supabase';
 import BrandIntroOverlay from './BrandIntroOverlay';
 import DraggableWhatsApp from './DraggableWhatsApp';
 import { SantaCapIcon, isChristmasPeriod } from './ChristmasSnow';
@@ -22,8 +23,30 @@ export default function SiteShell({
   const isPortalRoute = pathname?.startsWith('/portal');
   const [isPortalSignedIn, setIsPortalSignedIn] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [generalUser, setGeneralUser] = useState<{ email: string; name: string } | null>(null);
   const [ambassadorModalOpen, setAmbassadorModalOpen] = useState(false);
   const [journeyNudge, setJourneyNudge] = useState<{ text: string; href: string; cta: string } | null>(null);
+
+  useEffect(() => {
+    const supabase = getBrowserSupabase();
+    if (!supabase) return;
+    let active = true;
+    const syncUser = (u: any) => {
+      if (!active) return;
+      if (u) {
+        const name = String(u.user_metadata?.display_name || u.user_metadata?.full_name || u.email?.split('@')[0] || 'Account');
+        setGeneralUser({ email: u.email || '', name });
+      } else {
+        setGeneralUser(null);
+      }
+    };
+    supabase.auth.getSession().then(({ data }) => syncUser(data.session?.user || null));
+    const { data: sub } = supabase.auth.onAuthStateChange((_ev, session) => syncUser(session?.user || null));
+    return () => {
+      active = false;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
 
   // Close mobile menu on route change, sync portal auth, track referral & page_view, and compute smart nudge
   useEffect(() => {
@@ -307,6 +330,14 @@ export default function SiteShell({
               <span>Check Status</span>
             </Link>
             <Link
+              href="/account"
+              className="hidden sm:flex text-xs font-bold px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 transition items-center gap-1.5 whitespace-nowrap"
+              title={generalUser ? `Signed in as ${generalUser.email}` : 'Sign in or create a general account'}
+            >
+              <UserIcon className="w-3.5 h-3.5 text-brand-700 shrink-0" />
+              <span className="max-w-[90px] truncate">{generalUser ? generalUser.name : 'Sign In'}</span>
+            </Link>
+            <Link
               href="/register"
               className="bg-brand-800 hover:bg-brand-900 text-white text-xs sm:text-sm font-bold px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl shadow-sm hover:shadow transition flex items-center gap-1.5 whitespace-nowrap"
             >
@@ -441,22 +472,29 @@ export default function SiteShell({
               </Link>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 pt-1.5 border-t border-slate-100">
+            <div className="grid grid-cols-3 gap-2 pt-1.5 border-t border-slate-100">
+              <Link
+                href="/account"
+                onClick={() => setMobileMenuOpen(false)}
+                className="text-center text-xs font-bold py-2 px-2 rounded-xl border border-brand-200 bg-brand-50 text-brand-900 hover:bg-brand-100 transition truncate"
+              >
+                {generalUser ? generalUser.name : 'Sign In'}
+              </Link>
               <Link
                 href="/status"
                 onClick={() => setMobileMenuOpen(false)}
-                className="text-center text-xs font-bold py-2 px-3 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 transition"
+                className="text-center text-xs font-bold py-2 px-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 transition"
               >
-                Check Status
+                Status
               </Link>
               <a
                 href={whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => setMobileMenuOpen(false)}
-                className="text-center text-xs font-bold py-2 px-3 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 transition"
+                className="text-center text-xs font-bold py-2 px-2 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 transition"
               >
-                WhatsApp DM
+                WhatsApp
               </a>
             </div>
           </div>
