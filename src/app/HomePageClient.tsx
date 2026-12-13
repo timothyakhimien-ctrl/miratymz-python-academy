@@ -652,7 +652,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
       {/* ============================================================ */}
       {/* 2. EMBEDDED CODECADEMY-STYLE COURSE CATALOG                  */}
       {/* ============================================================ */}
-      <section id="course-catalog" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full scroll-mt-24">
+      <section id="course-catalog" className="w-full min-w-0 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 scroll-mt-24">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
           <div>
             <span className="text-xs font-extrabold uppercase tracking-wider text-brand-700 bg-brand-100 px-3 py-1 rounded-full border border-brand-200">
@@ -782,7 +782,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
       {/* ============================================================ */}
       {/* 3. THREE ENROLLMENT TRACKS & TUITION FEES                    */}
       {/* ============================================================ */}
-      <section id="pricing" className="bg-brand-950 text-white py-14 sm:py-16 scroll-mt-24">
+      <section id="pricing" className="w-full min-w-0 bg-brand-950 text-white py-14 sm:py-16 scroll-mt-24">
         <div id="enrollment-tracks" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 scroll-mt-24">
           <div className="text-center mb-10">
             <span className="text-xs uppercase font-extrabold tracking-widest text-gold-400 block">
@@ -1012,7 +1012,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
       {/* ============================================================ */}
       {/* 4. WHY PYTHON & PORTAL EXPERIENCE                            */}
       {/* ============================================================ */}
-      <section id="why-python" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 scroll-mt-24">
+      <section id="why-python" className="w-full min-w-0 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 scroll-mt-24">
         <div className="text-center max-w-3xl mx-auto mb-10">
           <span className="text-xs font-bold uppercase tracking-wider text-brand-700 bg-brand-100 px-3.5 py-1 rounded-full border border-brand-200">
             Real Software Competence
@@ -1067,7 +1067,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
       {/* ============================================================ */}
       {/* 5. 8-WEEK PROGRESSIVE CURRICULUM                             */}
       {/* ============================================================ */}
-      <section id="curriculum" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 scroll-mt-24">
+      <section id="curriculum" className="w-full min-w-0 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 scroll-mt-24">
         <div className="text-center max-w-3xl mx-auto mb-10">
           <span className="text-xs font-bold uppercase tracking-wider text-brand-700 bg-brand-100 px-3.5 py-1 rounded-full border border-brand-200">
             Structured Syllabus
@@ -1121,7 +1121,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
       {/* ============================================================ */}
       {/* 5A. STUDENT PROJECTS & OUTCOMES SHOWCASE                     */}
       {/* ============================================================ */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
+      <section className="w-full min-w-0 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
         <div className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-10 shadow-sm space-y-6">
           <div className="text-center max-w-2xl mx-auto">
             <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-3.5 py-1 rounded-full border border-emerald-200">
@@ -1195,7 +1195,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
       {/* ============================================================ */}
       {/* 5A-2. INTERACTIVE 60-SECOND MINI-LESSON & TRACK COMPARISON   */}
       {/* ============================================================ */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
+      <section className="w-full min-w-0 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Left: 60-Second Guided Mini-Lesson */}
           <div className="lg:col-span-5 min-w-0 bg-slate-950 text-white rounded-3xl p-6 shadow-xl border border-slate-800 space-y-4">
@@ -1375,7 +1375,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
       {/* ============================================================ */}
       {/* 5B. LOCKED REVISION VIDEO GUIDES (8 MODULES)                 */}
       {/* ============================================================ */}
-      <section id="revision-videos" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 scroll-mt-24">
+      <section id="revision-videos" className="w-full min-w-0 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 scroll-mt-24">
         <div className="text-center max-w-3xl mx-auto mb-8">
           <span className="text-xs font-bold uppercase tracking-wider text-amber-800 bg-amber-100 px-3.5 py-1 rounded-full border border-amber-200 inline-flex items-center gap-1.5">
             <Lock className="w-3.5 h-3.5" />
@@ -1425,7 +1425,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
       {/* ============================================================ */}
       {/* 6. FAQ SECTION                                               */}
       {/* ============================================================ */}
-      <section id="faq" className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pb-10 scroll-mt-24 w-full">
+      <section id="faq" className="w-full min-w-0 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pb-10 scroll-mt-24">
         <div className="text-center mb-10">
           <span className="text-xs font-bold uppercase tracking-wider text-brand-700 bg-brand-100 px-3.5 py-1 rounded-full border border-brand-200">
             Questions &amp; Answers

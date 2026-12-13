@@ -8,10 +8,10 @@ interface BrandIntroOverlayProps {
 }
 
 const CODE_TOKENS = [
-  { text: 'import python', pos: 'top-[14%] left-[8%] sm:left-[15%]', delay: '0ms' },
-  { text: 'def build_future():', pos: 'top-[22%] right-[8%] sm:right-[16%]', delay: '180ms' },
-  { text: '<MiraTymz />', pos: 'bottom-[22%] left-[10%] sm:left-[18%]', delay: '320ms' },
-  { text: 'print("Ready")', pos: 'bottom-[16%] right-[10%] sm:right-[15%]', delay: '120ms' },
+  { text: 'import python', pos: 'top-[14%] left-[6%] sm:left-[14%]', delay: '0ms' },
+  { text: 'def build_future():', pos: 'top-[22%] right-[6%] sm:right-[15%]', delay: '180ms' },
+  { text: '<MiraTymz />', pos: 'bottom-[22%] left-[8%] sm:left-[16%]', delay: '320ms' },
+  { text: 'print("Ready")', pos: 'bottom-[16%] right-[8%] sm:right-[14%]', delay: '120ms' },
 ];
 
 export default function BrandIntroOverlay({ variant = 'student' }: BrandIntroOverlayProps) {
@@ -37,8 +37,8 @@ export default function BrandIntroOverlay({ variant = 'student' }: BrandIntroOve
     if (prefersReducedMotion) {
       setVisible(true);
       setPhase(2);
-      const quickFade = setTimeout(() => setFading(true), 300);
-      const quickHide = setTimeout(() => setVisible(false), 550);
+      const quickFade = setTimeout(() => setFading(true), 350);
+      const quickHide = setTimeout(() => setVisible(false), 600);
       return () => {
         clearTimeout(quickFade);
         clearTimeout(quickHide);
@@ -46,10 +46,10 @@ export default function BrandIntroOverlay({ variant = 'student' }: BrandIntroOve
     }
 
     setVisible(true);
-    const p1 = setTimeout(() => setPhase(1), 140);
-    const p2 = setTimeout(() => setPhase(2), 520);
-    const fadeTimer = setTimeout(() => setFading(true), 1350);
-    const hideTimer = setTimeout(() => setVisible(false), 1800);
+    const p1 = setTimeout(() => setPhase(1), 120);
+    const p2 = setTimeout(() => setPhase(2), 900);
+    const fadeTimer = setTimeout(() => setFading(true), 2350);
+    const hideTimer = setTimeout(() => setVisible(false), 2800);
 
     return () => {
       clearTimeout(p1);
@@ -66,10 +66,10 @@ export default function BrandIntroOverlay({ variant = 'student' }: BrandIntroOve
       role="status"
       aria-label="MiraTymz Programming Academy loading introduction"
       className={`fixed inset-0 z-[100] overflow-hidden bg-slate-950 flex flex-col items-center justify-center px-4 sm:px-6 transition-all duration-500 motion-reduce:duration-200 ${
-        fading ? 'opacity-0 scale-[1.02] pointer-events-none' : 'opacity-100 scale-100'
+        fading ? 'opacity-0 scale-[1.03] pointer-events-none' : 'opacity-100 scale-100'
       }`}
     >
-      {/* Subtle engineering grid + radial aura */}
+      {/* Engineering grid & emerald/gold aura */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 opacity-20"
@@ -97,86 +97,147 @@ export default function BrandIntroOverlay({ variant = 'student' }: BrandIntroOve
           </span>
         ))}
 
-      {/* Skip button for immediate access */}
+      {/* Immediate Skip Intro button */}
       <button
         type="button"
         onClick={() => {
           setFading(true);
           setTimeout(() => setVisible(false), 200);
         }}
-        className="absolute top-4 right-4 sm:top-6 sm:right-6 text-[11px] font-bold text-slate-400 hover:text-white bg-slate-900/80 border border-slate-800 px-3 py-1.5 rounded-full transition"
+        className="absolute top-4 right-4 sm:top-6 sm:right-6 z-20 text-[11px] font-bold text-slate-300 hover:text-white bg-slate-900/80 border border-slate-700 px-3 py-1.5 rounded-full transition"
       >
         Skip Intro &rarr;
       </button>
 
-      {/* Center Stage: Orbiting Python Ring + Official MiraTymz Logo */}
+      {/* Center Stage: 5-Stage Python Snake Coil + MiraTymz Logo */}
       <div className="relative flex flex-col items-center text-center space-y-5 max-w-md w-full">
         <div
-          className={`relative w-32 h-32 sm:w-36 sm:h-36 flex items-center justify-center transition-all duration-500 ${
+          className={`relative w-44 h-44 sm:w-52 sm:h-52 flex items-center justify-center transition-all duration-500 ${
             phase >= 1 ? 'opacity-100 scale-100' : 'opacity-0 scale-90'
           }`}
         >
-          {/* Drawn SVG Orbit Ring */}
-          <svg
-            viewBox="0 0 160 160"
-            className="absolute inset-0 w-full h-full pointer-events-none"
-            aria-hidden="true"
-          >
-            <defs>
-              <linearGradient id="miratymzOrbitGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#10b981" />
-                <stop offset="50%" stopColor="#facc15" />
-                <stop offset="100%" stopColor="#38bdf8" />
-              </linearGradient>
-            </defs>
-            <circle
-              cx="80"
-              cy="80"
-              r="70"
-              fill="none"
-              stroke="rgba(16,185,129,0.16)"
-              strokeWidth="2"
-            />
-            <circle
-              cx="80"
-              cy="80"
-              r="70"
-              fill="none"
-              stroke="url(#miratymzOrbitGrad)"
-              strokeWidth="3"
-              strokeLinecap="round"
-              className="animate-intro-orbit-draw"
-            />
-          </svg>
-
-          {/* Orbiting Official Python Emblem / Snake Motion */}
+          {/* Stage 1-4: Blue & Yellow 3D-shaded Python Snake Coiling Ring */}
           {variant !== 'admin' && (
-            <div className="absolute inset-0 animate-intro-spin pointer-events-none">
-              <div className="w-8 h-8 rounded-full bg-slate-950 border border-emerald-400/70 shadow-lg shadow-emerald-500/30 flex items-center justify-center -mt-3 mx-auto">
-                <img
-                  src="/images/python-official.svg"
-                  alt=""
-                  className="w-5 h-5"
-                />
-              </div>
-            </div>
+            <svg
+              viewBox="0 0 220 220"
+              className="absolute inset-0 w-full h-full pointer-events-none animate-intro-snake-coil"
+              aria-hidden="true"
+            >
+              <defs>
+                <linearGradient id="pythonSnakeBlue" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#38bdf8" />
+                  <stop offset="50%" stopColor="#1d68c4" />
+                  <stop offset="100%" stopColor="#0f3d82" />
+                </linearGradient>
+                <linearGradient id="pythonSnakeGold" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#fde047" />
+                  <stop offset="55%" stopColor="#f59e0b" />
+                  <stop offset="100%" stopColor="#ca8a04" />
+                </linearGradient>
+              </defs>
+
+              {/* Outer glowing coil track */}
+              <circle
+                cx="110"
+                cy="110"
+                r="86"
+                fill="none"
+                stroke="rgba(16,185,129,0.18)"
+                strokeWidth="2"
+              />
+
+              {/* Yellow underbelly coil */}
+              <circle
+                cx="110"
+                cy="110"
+                r="86"
+                fill="none"
+                stroke="url(#pythonSnakeGold)"
+                strokeWidth="12"
+                strokeLinecap="round"
+                className="animate-intro-orbit-draw"
+                style={{ transform: 'translate(2px, 3px)' }}
+              />
+
+              {/* Blue dorsal snake body coil */}
+              <circle
+                cx="110"
+                cy="110"
+                r="82"
+                fill="none"
+                stroke="url(#pythonSnakeBlue)"
+                strokeWidth="11"
+                strokeLinecap="round"
+                className="animate-intro-orbit-draw"
+              />
+            </svg>
           )}
 
-          {/* Core Emblem */}
+          {/* Core Official MiraTymz Logo (stays visible after snake retreats) */}
           {variant === 'admin' ? (
-            <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-brand-800 to-emerald-700 border border-emerald-400/50 flex items-center justify-center shadow-2xl">
-              <Shield className="w-10 h-10 text-gold-400" />
+            <div className="w-24 h-24 rounded-2xl bg-gradient-to-br from-brand-800 to-emerald-700 border border-emerald-400/50 flex items-center justify-center shadow-2xl">
+              <Shield className="w-12 h-12 text-gold-400" />
             </div>
           ) : (
             <img
               src="/images/miratymz-logo.jpg"
               alt="MiraTymz Programming Academy"
-              className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover border-2 border-emerald-400/60 shadow-2xl shadow-emerald-950/90"
+              className="relative z-10 w-24 h-24 sm:w-28 sm:h-28 rounded-2xl object-cover border-2 border-emerald-400/70 shadow-2xl shadow-emerald-950/90"
             />
+          )}
+
+          {/* Stage 3-4: Python Snake Head Moving Toward Viewer, Then Retreating */}
+          {variant !== 'admin' && (
+            <svg
+              viewBox="0 0 120 120"
+              className="absolute z-20 w-24 h-24 sm:w-28 sm:h-28 pointer-events-none drop-shadow-[0_14px_24px_rgba(0,0,0,0.75)] animate-intro-snake-head"
+              aria-hidden="true"
+            >
+              <defs>
+                <linearGradient id="snakeHeadBlue" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#38bdf8" />
+                  <stop offset="55%" stopColor="#1d68c4" />
+                  <stop offset="100%" stopColor="#0b3675" />
+                </linearGradient>
+                <linearGradient id="snakeJawGold" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#fef08a" />
+                  <stop offset="100%" stopColor="#eab308" />
+                </linearGradient>
+              </defs>
+              {/* Neck */}
+              <path
+                d="M20 88 C32 72, 46 62, 58 54"
+                fill="none"
+                stroke="url(#snakeHeadBlue)"
+                strokeWidth="16"
+                strokeLinecap="round"
+              />
+              {/* Yellow lower jaw */}
+              <path
+                d="M44 64 C56 76, 82 74, 92 58 C82 52, 56 54, 44 64 Z"
+                fill="url(#snakeJawGold)"
+              />
+              {/* Sculpted blue snake head */}
+              <path
+                d="M40 52 C44 32, 76 26, 94 44 C100 50, 98 60, 88 62 C70 64, 52 62, 40 52 Z"
+                fill="url(#snakeHeadBlue)"
+              />
+              {/* Eye */}
+              <circle cx="76" cy="44" r="4.5" fill="#ffffff" />
+              <circle cx="77" cy="44" r="2.2" fill="#0f172a" />
+              {/* Forked tongue */}
+              <path
+                d="M93 57 L107 62 M107 62 L113 58 M107 62 L112 67"
+                fill="none"
+                stroke="#facc15"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+              />
+            </svg>
           )}
         </div>
 
-        {/* Brand Typography & Terminal Status */}
+        {/* Brand Typography & Terminal Prompt */}
         <div
           className={`space-y-2 transition-all duration-500 ${
             phase >= 1 ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
@@ -193,7 +254,6 @@ export default function BrandIntroOverlay({ variant = 'student' }: BrandIntroOve
           </p>
         </div>
 
-        {/* Coordinated Terminal Prompt + Progress Sweep */}
         <div
           className={`w-full max-w-xs space-y-2 transition-all duration-500 ${
             phase >= 2 ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'
