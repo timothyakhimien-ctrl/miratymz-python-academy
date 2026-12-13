@@ -255,10 +255,10 @@ export default function SiteShell({
       </div>
 
       {/* Navigation Header */}
-      <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
+      <header className="sticky top-0 z-50 w-full bg-white/95 backdrop-blur-md border-b border-slate-200">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 min-w-0">
           {/* Logo with Seasonal Christmas Cap (through Dec 30) */}
-          <Link href="/" className="flex items-center gap-2 sm:gap-3 group min-w-0 shrink-0">
+          <Link href="/" className="flex items-center gap-2 sm:gap-2.5 group min-w-0 shrink-0">
             <div className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-visible shrink-0">
               {isChristmasPeriod() && (
                 <SantaCapIcon className="w-6 h-6 absolute -top-3 -right-2 rotate-12 pointer-events-none drop-shadow z-10" />
@@ -270,38 +270,38 @@ export default function SiteShell({
               />
             </div>
             <div className="flex flex-col min-w-0">
-              <span className="font-extrabold text-sm sm:text-lg tracking-tight text-slate-900 leading-none truncate">
+              <span className="font-extrabold text-sm sm:text-base xl:text-lg tracking-tight text-slate-900 leading-none truncate">
                 MiraTymz
               </span>
-              <span className="text-[8px] sm:text-[10px] uppercase font-bold tracking-wider sm:tracking-widest text-brand-700 truncate mt-0.5">
+              <span className="text-[8px] sm:text-[9px] xl:text-[10px] uppercase font-bold tracking-wider text-brand-700 truncate mt-0.5">
                 Programming Academy
               </span>
             </div>
           </Link>
 
-          {/* Desktop Nav */}
-          <nav className="hidden lg:flex items-center gap-4 xl:gap-5 text-[13px] font-semibold text-slate-600 whitespace-nowrap">
+          {/* Desktop Nav (concise spacing so 1024px–1280px never overflows horizontally) */}
+          <nav className="hidden lg:flex items-center gap-3 xl:gap-4 text-[12px] xl:text-[13px] font-semibold text-slate-600 whitespace-nowrap min-w-0">
             <Link href="/courses" className="hover:text-brand-700 transition font-bold text-brand-800">
-              Course Catalog
+              Courses
             </Link>
             <Link href="/quiz" className="hover:text-gold-600 transition font-bold text-amber-700">
               Python Quiz
             </Link>
             <Link href="/#curriculum" className="hover:text-brand-700 transition">
-              8-Week Curriculum
+              Curriculum
             </Link>
-            <Link href="/#revision-videos" className="hover:text-brand-700 transition">
-              Class Recordings
+            <Link href="/#revision-videos" className="hidden xl:inline hover:text-brand-700 transition">
+              Recordings
             </Link>
             <Link href="/#pricing" className="hover:text-brand-700 transition">
-              Fees &amp; Offers
+              Fees
             </Link>
             <Link href="/ambassador" className="hover:text-emerald-700 transition font-bold text-emerald-700">
               Ambassadors
             </Link>
             <Link
               href="/portal"
-              className="hover:text-emerald-700 transition font-extrabold text-emerald-800 inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl"
+              className="hover:text-emerald-700 transition font-extrabold text-emerald-800 inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-xl"
             >
               <span className="relative flex h-2 w-2">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75" />
@@ -309,13 +309,13 @@ export default function SiteShell({
               </span>
               <span>Student Portal</span>
             </Link>
-            <Link href="/#faq" className="hover:text-brand-700 transition">
+            <Link href="/#faq" className="hidden 2xl:inline hover:text-brand-700 transition">
               FAQ
             </Link>
           </nav>
 
           {/* CTA Buttons */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <a
               href={whatsappUrl}
               target="_blank"
@@ -555,9 +555,11 @@ export default function SiteShell({
           <div className="grid grid-cols-1 md:grid-cols-4 gap-10 pb-12 border-b border-brand-900/60">
             <div className="space-y-4 md:col-span-2">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-brand-900 border border-brand-700 flex items-center justify-center">
-                  <Terminal className="w-5 h-5 text-brand-400" />
-                </div>
+                <img
+                  src="/images/miratymz-logo.jpg"
+                  alt="MiraTymz Programming Academy"
+                  className="w-10 h-10 rounded-xl object-cover border border-brand-700 shrink-0"
+                />
                 <div className="flex flex-col">
                   <span className="font-extrabold text-lg text-white">MiraTymz Programming Academy</span>
                   <span className="text-[10px] uppercase font-bold tracking-widest text-brand-400">
@@ -604,11 +606,11 @@ export default function SiteShell({
                     href={whatsappUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-2 text-slate-300 hover:text-emerald-400 transition group"
+                    className="flex flex-wrap items-center gap-2 text-slate-300 hover:text-emerald-400 transition group"
                   >
-                    <MessageCircle className="w-4 h-4 text-emerald-400 shrink-0 group-hover:scale-110 transition" />
+                    <img src="/images/whatsapp-official.svg" alt="WhatsApp" className="w-4 h-4 shrink-0 group-hover:scale-110 transition" />
                     <span>+234 816 8575 186</span>
-                    <span className="text-[10px] font-black text-emerald-400 bg-emerald-950/80 px-2 py-0.5 rounded-full border border-emerald-800">
+                    <span className="text-[10px] font-black text-emerald-400 bg-emerald-950/80 px-2 py-0.5 rounded-full border border-emerald-800 whitespace-nowrap">
                       WhatsApp DM &rarr;
                     </span>
                   </a>

@@ -86,7 +86,7 @@ export default function PwaInstallPrompt() {
   if (!showBanner) return null;
 
   return (
-    <div className="fixed bottom-4 left-3 sm:left-5 z-30 max-w-xs sm:max-w-sm bg-slate-950/95 backdrop-blur-md text-white border border-emerald-500/40 rounded-2xl p-3.5 shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-300">
+    <div className="fixed bottom-20 sm:bottom-4 left-3 right-3 sm:right-auto sm:left-5 z-30 sm:max-w-sm bg-slate-950/95 backdrop-blur-md text-white border border-emerald-500/40 rounded-2xl p-3.5 shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-300">
       <div className="flex items-start gap-3">
         <img
           src="/images/miratymz-logo.jpg"

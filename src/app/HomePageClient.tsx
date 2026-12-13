@@ -382,7 +382,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
   ];
 
   return (
-    <div className="flex flex-col gap-14 sm:gap-20 overflow-hidden bg-slate-50">
+    <div className="flex flex-col gap-14 sm:gap-20 w-full max-w-full bg-slate-50">
       {/* ============================================================ */}
       {/* 1. CODECADEMY-STYLE SPLIT HERO WITH INTERACTIVE PYTHON LAB   */}
       {/* ============================================================ */}
@@ -415,7 +415,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
             {/* Left Column: Headline & CTAs */}
-            <div className="lg:col-span-6 space-y-6 text-center lg:text-left">
+            <div className="lg:col-span-6 min-w-0 space-y-6 text-center lg:text-left">
               <div className="inline-flex flex-wrap items-center justify-center lg:justify-start gap-2">
                 <span className="inline-flex items-center gap-2 bg-emerald-950/90 border border-emerald-500/40 px-3.5 py-1.5 rounded-full text-xs font-bold text-emerald-300">
                   <Sparkles className="w-3.5 h-3.5 text-gold-400 shrink-0" />
@@ -495,7 +495,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
             </div>
 
             {/* Right Column: Real Editable In-Browser Python IDE (Expandable Fullscreen via Portal) */}
-            <div className="lg:col-span-6" onClick={(e) => e.stopPropagation()}>
+            <div className="lg:col-span-6 min-w-0" onClick={(e) => e.stopPropagation()}>
               {(() => {
                 const ideCard = (
                   <div
@@ -1198,7 +1198,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Left: 60-Second Guided Mini-Lesson */}
-          <div className="lg:col-span-5 bg-slate-950 text-white rounded-3xl p-6 shadow-xl border border-slate-800 space-y-4">
+          <div className="lg:col-span-5 min-w-0 bg-slate-950 text-white rounded-3xl p-6 shadow-xl border border-slate-800 space-y-4">
             <div className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-gold-400">
               <Sparkles className="w-3.5 h-3.5" />
               <span>Free 60-Second Mini-Lesson</span>
@@ -1258,7 +1258,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
           </div>
 
           {/* Right: Clear Track Comparison + Free Starter Syllabus Capture */}
-          <div className="lg:col-span-7 bg-white border border-slate-200 rounded-3xl p-6 shadow-sm flex flex-col justify-between gap-6">
+          <div className="lg:col-span-7 min-w-0 bg-white border border-slate-200 rounded-3xl p-6 shadow-sm flex flex-col justify-between gap-6">
             <div className="space-y-3">
               <h3 className="text-lg font-black text-slate-900">Compare Enrollment Tracks</h3>
               <div className="overflow-x-auto">

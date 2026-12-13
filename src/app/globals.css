@@ -95,3 +95,72 @@ body {
 .animate-beat-pulse {
   animation: beatPulseGlow 0.517s ease-in-out infinite;
 }
+
+@keyframes introOrbitDraw {
+  0% {
+    stroke-dashoffset: 440;
+    opacity: 0.2;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes introOrbitSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes introProgressSweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(0%);
+  }
+}
+
+@keyframes introTokenFloat {
+  0%, 100% {
+    transform: translateY(0px);
+    opacity: 0.22;
+  }
+  50% {
+    transform: translateY(-10px);
+    opacity: 0.45;
+  }
+}
+
+.animate-intro-orbit-draw {
+  stroke-dasharray: 440;
+  stroke-dashoffset: 440;
+  animation: introOrbitDraw 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-intro-spin {
+  animation: introOrbitSpin 4.2s linear infinite;
+}
+
+.animate-intro-progress {
+  animation: introProgressSweep 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-intro-token {
+  animation: introTokenFloat 2.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-intro-orbit-draw,
+  .animate-intro-spin,
+  .animate-intro-progress,
+  .animate-intro-token {
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
+    transform: none !important;
+  }
+}
