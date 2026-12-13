@@ -111,7 +111,14 @@ export default function DraggableWhatsApp({ whatsappUrl }: { whatsappUrl: string
         <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-80" />
         <span className="relative inline-flex rounded-full h-2.5 w-2.5 sm:h-3 sm:w-3 bg-white" />
       </span>
-      <MessageCircle className="w-5 h-5 text-white shrink-0" />
+      <span className="w-6 h-6 rounded-full bg-white flex items-center justify-center shrink-0 shadow-sm">
+        <img
+          src="/images/whatsapp-official.svg"
+          alt="WhatsApp"
+          draggable={false}
+          className="w-4 h-4 pointer-events-none"
+        />
+      </span>
       <div className="hidden sm:flex flex-col text-left leading-tight">
         <span className="text-[10px] font-semibold text-emerald-100">Need Help? (Hold &amp; Drag)</span>
         <span className="text-xs font-black tracking-wide whitespace-nowrap">WhatsApp MiraTymz</span>

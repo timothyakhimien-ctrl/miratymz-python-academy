@@ -811,10 +811,14 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
                   )}
                 </div>
 
+                <div className="mb-4 rounded-2xl overflow-hidden border border-gold-500/30 h-36 bg-slate-900">
+                  <img
+                    src="/images/track-uniben.jpg"
+                    alt="University of Benin (UNIBEN) Main Gate"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
                 <div className="flex items-center gap-3.5 mt-1">
-                  <div className="w-12 h-12 rounded-2xl bg-gold-500/20 text-gold-400 flex items-center justify-center shrink-0">
-                    <GraduationCap className="w-6 h-6" />
-                  </div>
                   <div>
                     <h3 className="text-xl font-black text-white leading-tight">University Students</h3>
                     <span className="text-xs text-brand-300 font-medium">UNIBEN &amp; Tertiary Undergraduates</span>
@@ -877,10 +881,14 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
                   </span>
                 </div>
 
+                <div className="mb-4 rounded-2xl overflow-hidden border border-emerald-500/30 h-36 bg-slate-900">
+                  <img
+                    src="/images/track-secondary.jpg"
+                    alt="Secondary school students learning Python on whiteboard"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
                 <div className="flex items-center gap-3.5 mt-1">
-                  <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
-                    <SchoolIcon className="w-6 h-6" />
-                  </div>
                   <div>
                     <h3 className="text-xl font-black text-white leading-tight">School Students</h3>
                     <span className="text-xs text-emerald-300 font-medium">Go-Tegs &amp; Area Partner Schools</span>
@@ -940,10 +948,14 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
                   )}
                 </div>
 
+                <div className="mb-4 rounded-2xl overflow-hidden border border-slate-700 h-36 bg-slate-900">
+                  <img
+                    src="/images/track-coding-lab.jpg"
+                    alt="Students coding Python on laptops in class"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
                 <div className="flex items-center gap-3.5 mt-1">
-                  <div className="w-12 h-12 rounded-2xl bg-slate-800 text-slate-300 flex items-center justify-center shrink-0">
-                    <User className="w-6 h-6" />
-                  </div>
                   <div>
                     <h3 className="text-xl font-black text-white leading-tight">General Public</h3>
                     <span className="text-xs text-slate-400 font-medium">Professionals &amp; Career Switchers</span>

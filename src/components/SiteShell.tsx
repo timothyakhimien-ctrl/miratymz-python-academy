@@ -10,6 +10,7 @@ import BrandIntroOverlay from './BrandIntroOverlay';
 import DraggableWhatsApp from './DraggableWhatsApp';
 import { SantaCapIcon, isChristmasPeriod } from './ChristmasSnow';
 import AmbassadorHubModal from './AmbassadorHubModal';
+import PwaInstallPrompt from './PwaInstallPrompt';
 
 export default function SiteShell({
   children,
@@ -257,12 +258,16 @@ export default function SiteShell({
       <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
           {/* Logo with Seasonal Christmas Cap (through Dec 30) */}
-          <Link href="/" className="flex items-center gap-2 sm:gap-3 group min-w-0">
-            <div className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-brand-900 border border-brand-700 flex items-center justify-center shadow-md group-hover:bg-brand-800 transition shrink-0">
+          <Link href="/" className="flex items-center gap-2 sm:gap-3 group min-w-0 shrink-0">
+            <div className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-visible shrink-0">
               {isChristmasPeriod() && (
-                <SantaCapIcon className="w-6 h-6 absolute -top-3 -right-2 rotate-12 pointer-events-none drop-shadow" />
+                <SantaCapIcon className="w-6 h-6 absolute -top-3 -right-2 rotate-12 pointer-events-none drop-shadow z-10" />
               )}
-              <Terminal className="w-4 h-4 sm:w-5 sm:h-5 text-brand-400" />
+              <img
+                src="/images/miratymz-logo.jpg"
+                alt="MiraTymz Programming Academy Logo"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-cover border border-brand-700/50 shadow-md group-hover:scale-105 transition"
+              />
             </div>
             <div className="flex flex-col min-w-0">
               <span className="font-extrabold text-sm sm:text-lg tracking-tight text-slate-900 leading-none truncate">
@@ -275,7 +280,7 @@ export default function SiteShell({
           </Link>
 
           {/* Desktop Nav */}
-          <nav className="hidden md:flex items-center gap-6 text-sm font-semibold text-slate-600">
+          <nav className="hidden lg:flex items-center gap-4 xl:gap-5 text-[13px] font-semibold text-slate-600 whitespace-nowrap">
             <Link href="/courses" className="hover:text-brand-700 transition font-bold text-brand-800">
               Course Catalog
             </Link>
@@ -315,10 +320,10 @@ export default function SiteShell({
               href={whatsappUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="hidden lg:inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-2 rounded-xl transition"
+              className="hidden xl:inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-2 rounded-xl transition whitespace-nowrap"
               title="Chat with Admissions Director"
             >
-              <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
+              <img src="/images/whatsapp-official.svg" alt="WhatsApp" className="w-3.5 h-3.5 shrink-0" />
               <span>WhatsApp DM</span>
             </a>
 
@@ -350,7 +355,7 @@ export default function SiteShell({
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={mobileMenuOpen}
-              className="md:hidden px-2.5 py-2 rounded-xl border border-brand-200 bg-brand-50 text-brand-900 hover:bg-brand-100 transition flex items-center gap-1 text-xs font-extrabold"
+              className="lg:hidden px-2.5 py-2 rounded-xl border border-brand-200 bg-brand-50 text-brand-900 hover:bg-brand-100 transition flex items-center gap-1 text-xs font-extrabold"
             >
               {mobileMenuOpen ? (
                 <X className="w-4 h-4" />
@@ -366,7 +371,7 @@ export default function SiteShell({
         </div>
 
         {/* Mobile Quick-Access Strip (Always visible on phones so Portal & Catalog are unmistakable) */}
-        <div className="md:hidden border-t border-slate-100 bg-slate-50/95 px-3 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
+        <div className="lg:hidden border-t border-slate-100 bg-slate-50/95 px-3 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
           <Link
             href="/portal"
             className="inline-flex items-center gap-1.5 bg-emerald-600 text-white text-[11px] font-black px-3 py-1.5 rounded-full shadow-sm whitespace-nowrap shrink-0"
@@ -412,7 +417,7 @@ export default function SiteShell({
 
         {/* Compact 2-Column Mobile Navigation Drawer */}
         {mobileMenuOpen && (
-          <div className="md:hidden bg-white border-t border-slate-200 px-3.5 py-3.5 space-y-2.5 shadow-xl animate-in fade-in slide-in-from-top-2 duration-200">
+          <div className="lg:hidden bg-white border-t border-slate-200 px-3.5 py-3.5 space-y-2.5 shadow-xl animate-in fade-in slide-in-from-top-2 duration-200">
             <div className="grid grid-cols-2 gap-2">
               <Link
                 href="/courses"
@@ -649,6 +654,7 @@ export default function SiteShell({
       </footer>
         </>
       )}
+      {!isAdminRoute && <PwaInstallPrompt />}
     </>
   );
 }

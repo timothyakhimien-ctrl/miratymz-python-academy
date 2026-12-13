@@ -44,11 +44,24 @@ export default function BrandIntroOverlay({ variant = 'student' }: BrandIntroOve
       <div className="absolute w-72 h-72 rounded-full bg-emerald-500/15 blur-3xl animate-pulse pointer-events-none" />
 
       <div className="relative flex flex-col items-center text-center space-y-4">
-        <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-brand-800 to-emerald-700 border border-emerald-400/40 flex items-center justify-center shadow-2xl shadow-emerald-950/60 animate-in zoom-in-95 duration-300">
+        <div className="relative flex items-center justify-center animate-in zoom-in-95 duration-300">
           {variant === 'admin' ? (
-            <Shield className="w-8 h-8 text-gold-400" />
+            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-brand-800 to-emerald-700 border border-emerald-400/40 flex items-center justify-center shadow-2xl shadow-emerald-950/60">
+              <Shield className="w-8 h-8 text-gold-400" />
+            </div>
           ) : (
-            <Terminal className="w-8 h-8 text-gold-400" />
+            <div className="relative">
+              <img
+                src="/images/miratymz-logo.jpg"
+                alt="MiraTymz Programming Academy"
+                className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover border-2 border-emerald-400/50 shadow-2xl shadow-emerald-950/80"
+              />
+              <img
+                src="/images/python-official.svg"
+                alt="Python"
+                className="w-8 h-8 absolute -bottom-2 -right-2 bg-slate-950 rounded-full p-1 border border-emerald-500/50 shadow-lg animate-bounce"
+              />
+            </div>
           )}
         </div>
 
