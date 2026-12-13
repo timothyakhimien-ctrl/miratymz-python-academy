@@ -91,17 +91,35 @@ export default function StudentPortalPage() {
   const [savingNote, setSavingNote] = useState(false);
   const [noteSavedMsg, setNoteSavedMsg] = useState('');
 
-  // Restore session
+  // Verify live HttpOnly signed session cookie on mount (never trust localStorage alone)
   useEffect(() => {
-    const saved = localStorage.getItem('miratymz_portal_student');
-    if (saved) {
+    let active = true;
+    async function verifySession() {
       try {
-        setStudent(JSON.parse(saved));
-      } catch {
+        const res = await fetch('/api/lms/portal/session', {
+          credentials: 'include',
+          cache: 'no-store',
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (active && data.authenticated && data.student) {
+            localStorage.setItem('miratymz_portal_student', JSON.stringify(data.student));
+            setStudent(data.student);
+            setAuthHydrated(true);
+            return;
+          }
+        }
+      } catch {}
+      if (active) {
         localStorage.removeItem('miratymz_portal_student');
+        setStudent(null);
+        setAuthHydrated(true);
       }
     }
-    setAuthHydrated(true);
+    verifySession();
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Notify SiteShell after hydration when student signs in/out
@@ -116,13 +134,21 @@ export default function StudentPortalPage() {
     try {
       const [dashRes, currRes, schedRes] = await Promise.all([
         fetch(`/api/lms/portal/dashboard?tracking_id=${encodeURIComponent(trackingId)}&_t=${Date.now()}`, {
+          credentials: 'include',
           cache: 'no-store',
         }),
         fetch(`/api/lms/portal/curriculum?tracking_id=${encodeURIComponent(trackingId)}&_t=${Date.now()}`, {
+          credentials: 'include',
           cache: 'no-store',
         }),
         fetch(`/api/growth/schedule?_t=${Date.now()}`, { cache: 'no-store' }),
       ]);
+      if (dashRes.status === 401 || currRes.status === 401 || dashRes.status === 403 || currRes.status === 403) {
+        localStorage.removeItem('miratymz_portal_student');
+        setStudent(null);
+        setAuthError('Your portal session expired or is no longer active. Please sign in again.');
+        return;
+      }
       const dashJson = await dashRes.json();
       const currJson = await currRes.json();
       const schedJson = await schedRes.json();
@@ -177,6 +203,7 @@ export default function StudentPortalPage() {
     try {
       const res = await fetch('/api/lms/portal/login', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           tracking_id: trackingInput.trim(),
@@ -196,7 +223,13 @@ export default function StudentPortalPage() {
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await fetch('/api/lms/portal/logout', {
+        method: 'POST',
+        credentials: 'include',
+      });
+    } catch {}
     localStorage.removeItem('miratymz_portal_student');
     setStudent(null);
     setLessons([]);
@@ -208,11 +241,16 @@ export default function StudentPortalPage() {
     const nextCompleted = !lesson.completed;
     setLessons((prev) => prev.map((l) => (l.id === lesson.id ? { ...l, completed: nextCompleted } : l)));
     try {
-      await fetch(`/api/lms/portal/progress/${lesson.id}/toggle`, {
+      const res = await fetch(`/api/lms/portal/progress/${lesson.id}/toggle`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tracking_id: student.tracking_id, completed: nextCompleted }),
       });
+      if (res.status === 401 || res.status === 403) {
+        await handleLogout();
+        return;
+      }
       await loadPortalData(student.tracking_id);
     } catch {
       // ignore
@@ -226,9 +264,14 @@ export default function StudentPortalPage() {
     try {
       const res = await fetch(`/api/lms/portal/notes/${activeLesson.id}`, {
         method: 'PUT',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tracking_id: student.tracking_id, content: noteText }),
       });
+      if (res.status === 401 || res.status === 403) {
+        await handleLogout();
+        return;
+      }
       if (res.ok) {
         setNoteSavedMsg('Note saved to your account!');
         setLessons((prev) => prev.map((l) => (l.id === activeLesson.id ? { ...l, student_note: noteText } : l)));

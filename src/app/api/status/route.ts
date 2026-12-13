@@ -5,6 +5,24 @@ import { getAllSchools } from '@/lib/schools';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
+function maskEmail(email?: string | null): string {
+  if (!email) return '';
+  const trimmed = email.trim();
+  const atIdx = trimmed.indexOf('@');
+  if (atIdx <= 1) return '***' + (atIdx >= 0 ? trimmed.slice(atIdx) : '');
+  const local = trimmed.slice(0, atIdx);
+  const domain = trimmed.slice(atIdx);
+  const visibleStart = local.slice(0, Math.min(2, local.length));
+  return `${visibleStart}${'*'.repeat(Math.max(3, local.length - visibleStart.length))}${domain}`;
+}
+
+function maskPhone(phone?: string | null): string {
+  if (!phone) return '';
+  const digits = phone.replace(/\s+/g, '');
+  if (digits.length <= 6) return '***' + digits.slice(-2);
+  return `${digits.slice(0, 3)}${'*'.repeat(digits.length - 7)}${digits.slice(-4)}`;
+}
+
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -105,14 +123,10 @@ export async function GET(request: Request) {
       }
     }
 
-    // Detect admission letter URL if present in declined_reason
-    let admissionLetterUrl = record.admission_letter_url || null;
-    if (!admissionLetterUrl && record.declined_reason?.includes('Admission Letter:')) {
-      const match = record.declined_reason.match(/https?:\/\/[^\s]+/);
-      if (match) {
-        admissionLetterUrl = match[0];
-      }
-    }
+    const safeStatusNotice =
+      record.status === 'Declined'
+        ? 'Your submitted receipt could not be validated or the transfer was not confirmed in our records. Please upload a clearer transfer receipt below or contact Admissions.'
+        : null;
 
     return NextResponse.json(
       {
@@ -120,16 +134,15 @@ export async function GET(request: Request) {
         registration: {
           trackingId: record.tracking_id,
           fullName: record.full_name,
-          email: record.email,
-          phone: record.phone,
+          email: maskEmail(record.email),
+          phone: maskPhone(record.phone),
           institution: record.institution,
           department: record.department,
           category: record.category,
           amount: record.amount,
           status: record.status,
-          receiptUrl: record.receipt_url,
-          admissionLetterUrl,
-          declinedReason: record.declined_reason,
+          hasReceipt: Boolean(record.receipt_url),
+          statusNotice: safeStatusNotice,
           createdAt: record.created_at,
           paidAt: record.paid_at,
           approvedAt: record.approved_at,

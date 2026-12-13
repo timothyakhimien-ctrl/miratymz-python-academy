@@ -338,17 +338,11 @@ function StatusContent() {
                 We have successfully logged your proof of payment. Our admissions team is currently matching your transfer against our banking ledger. Verification typically completes within <strong>15 to 30 minutes</strong>.
               </p>
               <div className="pt-2 flex flex-wrap items-center gap-3 text-xs">
-                {result.registration.receiptUrl && (
-                  <a
-                    href={result.registration.receiptUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 font-bold text-blue-800 bg-white px-3 py-1.5 rounded-lg border border-blue-300 hover:bg-blue-100 transition shadow-sm"
-                  >
-                    <FileText className="w-3.5 h-3.5" />
-                    <span>View Uploaded Receipt</span>
-                    <ExternalLink className="w-3 h-3 ml-0.5" />
-                  </a>
+                {result.registration.hasReceipt && (
+                  <span className="inline-flex items-center gap-1.5 font-bold text-blue-800 bg-white px-3 py-1.5 rounded-lg border border-blue-300 shadow-sm">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Receipt Uploaded &amp; Protected</span>
+                  </span>
                 )}
                 <div className="flex items-center gap-2">
                   <span className="text-slate-500">
@@ -503,7 +497,7 @@ function StatusContent() {
                 <span>Verification Issue / Payment Declined</span>
               </div>
               <p className="text-xs sm:text-sm text-red-900/90 leading-relaxed">
-                {result.registration.declinedReason ||
+                {result.registration.statusNotice ||
                   'Your submitted receipt could not be validated or the transfer was not confirmed in our records.'}
               </p>
               <form onSubmit={handleReceiptUpload} className="bg-white border border-red-200 rounded-2xl p-4 space-y-3">

@@ -140,8 +140,9 @@ export default function PyodideRunner({
     setSaveState('saving');
     const timer = setTimeout(async () => {
       try {
-        await fetch(`/api/lms/portal/code/${lessonId}`, {
+        const res = await fetch(`/api/lms/portal/code/${lessonId}`, {
           method: 'PUT',
+          credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             tracking_id: trackingId,
@@ -149,8 +150,12 @@ export default function PyodideRunner({
             draft_code: code,
           }),
         });
-        lastSavedRef.current = code;
-        setSaveState('saved');
+        if (res.ok) {
+          lastSavedRef.current = code;
+          setSaveState('saved');
+        } else {
+          setSaveState('idle');
+        }
       } catch {
         setSaveState('idle');
       }
@@ -206,6 +211,7 @@ json.dumps({"stdout": _stdout.getvalue(), "stderr": _stderr.getvalue() + _err_ms
     try {
       const res = await fetch(`/api/lms/portal/code/${lessonId}/submit`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           tracking_id: trackingId,

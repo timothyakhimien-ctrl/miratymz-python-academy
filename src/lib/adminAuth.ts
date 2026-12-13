@@ -1,82 +1,102 @@
 import crypto from 'crypto';
 
-// Secret key for HMAC token signing (falls back securely to server role key or a default salt)
-function getAdminSecret(): string {
-  return (
+export const STUDENT_COOKIE_NAME = 'miratymz_student_session';
+
+// Require an environment-configured secret for signing and verifying tokens.
+// Never fall back to a hardcoded string literal.
+function getSigningSecret(): string {
+  const secret =
     process.env.ADMIN_SECRET_KEY ||
     process.env.ADMIN_JWT_SECRET ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    'miratymz_secure_super_secret_signing_key_2026'
-  );
+    process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!secret || !secret.trim()) {
+    throw new Error('Authentication signing secret is not configured in environment variables.');
+  }
+  return secret;
 }
 
 export interface AdminTokenPayload {
   user: string;
+  role: 'admin';
   exp: number;
 }
 
-/**
- * Creates a cryptographically signed HMAC-SHA256 session token
- */
-export function createAdminToken(username: string): string {
-  const payload: AdminTokenPayload = {
-    user: username,
-    exp: Date.now() + 1000 * 60 * 60 * 24 * 7, // 7 days expiration
-  };
+export interface StudentTokenPayload {
+  trackingId: string;
+  fullName: string;
+  role: 'student';
+  exp: number;
+}
 
-  const payloadB64 = Buffer.from(JSON.stringify(payload)).toString('base64url');
-  const hmac = crypto.createHmac('sha256', getAdminSecret());
+function signPayload(payloadObj: object): string {
+  const payloadB64 = Buffer.from(JSON.stringify(payloadObj)).toString('base64url');
+  const hmac = crypto.createHmac('sha256', getSigningSecret());
   hmac.update(payloadB64);
   const signature = hmac.digest('base64url');
-
   return `${payloadB64}.${signature}`;
 }
 
-/**
- * Verifies the HMAC-SHA256 token and validates expiration
- */
-export function verifyAdminToken(token: string): { valid: boolean; user?: string } {
-  if (!token) return { valid: false };
+function verifySignedToken<T extends { exp?: number }>(token: string): T | null {
+  if (!token || typeof token !== 'string') return null;
 
   try {
     const parts = token.split('.');
-    if (parts.length === 2) {
-      const [payloadB64, signature] = parts;
-      const hmac = crypto.createHmac('sha256', getAdminSecret());
-      hmac.update(payloadB64);
-      const expectedSignature = hmac.digest('base64url');
+    if (parts.length !== 2) return null;
 
-      const sigBuf = Buffer.from(signature);
-      const expBuf = Buffer.from(expectedSignature);
+    const [payloadB64, signature] = parts;
+    if (!payloadB64 || !signature) return null;
 
-      if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
-        return { valid: false };
-      }
+    const hmac = crypto.createHmac('sha256', getSigningSecret());
+    hmac.update(payloadB64);
+    const expectedSignature = hmac.digest('base64url');
 
-      const raw = Buffer.from(payloadB64, 'base64url').toString('utf-8');
-      const payload: AdminTokenPayload = JSON.parse(raw);
+    const sigBuf = Buffer.from(signature);
+    const expBuf = Buffer.from(expectedSignature);
 
-      if (payload && payload.exp && payload.exp > Date.now()) {
-        return { valid: true, user: payload.user };
-      }
-      return { valid: false };
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      return null;
     }
 
-    // Graceful backward-compatibility check for unexpired legacy base64 tokens during transition
-    const legacyRaw = Buffer.from(token, 'base64').toString('utf-8');
-    const legacyParsed = JSON.parse(legacyRaw);
-    if (legacyParsed && legacyParsed.exp && legacyParsed.exp > Date.now() && legacyParsed.user) {
-      return { valid: true, user: legacyParsed.user };
+    const raw = Buffer.from(payloadB64, 'base64url').toString('utf-8');
+    const payload = JSON.parse(raw) as T;
+
+    if (!payload || typeof payload.exp !== 'number' || payload.exp <= Date.now()) {
+      return null;
     }
 
-    return { valid: false };
+    return payload;
   } catch {
-    return { valid: false };
+    return null;
   }
 }
 
 /**
- * Extracts and verifies the Bearer token from an incoming HTTP Request
+ * Creates a cryptographically signed HMAC-SHA256 admin session token (7 days)
+ */
+export function createAdminToken(username: string): string {
+  const payload: AdminTokenPayload = {
+    user: username,
+    role: 'admin',
+    exp: Date.now() + 1000 * 60 * 60 * 24 * 7,
+  };
+  return signPayload(payload);
+}
+
+/**
+ * Verifies an HMAC-SHA256 admin token and validates expiration.
+ * Unsigned legacy tokens are strictly rejected.
+ */
+export function verifyAdminToken(token: string): { valid: boolean; user?: string } {
+  const payload = verifySignedToken<AdminTokenPayload>(token);
+  if (!payload || !payload.user || (payload.role && payload.role !== 'admin')) {
+    return { valid: false };
+  }
+  return { valid: true, user: payload.user };
+}
+
+/**
+ * Extracts and verifies the Bearer token from an incoming Admin HTTP Request
  */
 export function verifyAdminRequest(request: Request): boolean {
   const authHeader = request.headers.get('authorization');
@@ -85,6 +105,75 @@ export function verifyAdminRequest(request: Request): boolean {
   const token = authHeader.replace('Bearer ', '').trim();
   const { valid } = verifyAdminToken(token);
   return valid;
+}
+
+/**
+ * Creates a cryptographically signed HMAC-SHA256 student portal session token (7 days)
+ */
+export function createStudentToken(trackingId: string, fullName: string): string {
+  const payload: StudentTokenPayload = {
+    trackingId: trackingId.trim().toUpperCase(),
+    fullName,
+    role: 'student',
+    exp: Date.now() + 1000 * 60 * 60 * 24 * 7,
+  };
+  return signPayload(payload);
+}
+
+/**
+ * Verifies an HMAC-SHA256 student portal session token
+ */
+export function verifyStudentToken(token: string): {
+  valid: boolean;
+  trackingId?: string;
+  fullName?: string;
+} {
+  const payload = verifySignedToken<StudentTokenPayload>(token);
+  if (!payload || payload.role !== 'student' || !payload.trackingId) {
+    return { valid: false };
+  }
+  return {
+    valid: true,
+    trackingId: payload.trackingId.trim().toUpperCase(),
+    fullName: payload.fullName || '',
+  };
+}
+
+function extractCookie(cookieHeader: string | null, name: string): string | null {
+  if (!cookieHeader) return null;
+  const parts = cookieHeader.split(';');
+  for (const part of parts) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx === -1) continue;
+    const key = part.slice(0, eqIdx).trim();
+    if (key === name) {
+      return decodeURIComponent(part.slice(eqIdx + 1).trim());
+    }
+  }
+  return null;
+}
+
+/**
+ * Extracts and verifies a signed Student Portal session from HttpOnly cookie or Bearer header
+ */
+export function verifyStudentRequest(request: Request): {
+  valid: boolean;
+  trackingId?: string;
+  fullName?: string;
+} {
+  const cookieToken = extractCookie(request.headers.get('cookie'), STUDENT_COOKIE_NAME);
+  if (cookieToken) {
+    const res = verifyStudentToken(cookieToken);
+    if (res.valid) return res;
+  }
+
+  const authHeader = request.headers.get('authorization');
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const bearerToken = authHeader.replace('Bearer ', '').trim();
+    return verifyStudentToken(bearerToken);
+  }
+
+  return { valid: false };
 }
 
 // -------------------------------------------------------------
@@ -101,9 +190,6 @@ const loginAttempts = new Map<string, AttemptRecord>();
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes lockout
 
-/**
- * Checks if the client IP is currently locked out
- */
 export function checkRateLimit(ip: string): { isLocked: boolean; remainingMinutes: number } {
   const record = loginAttempts.get(ip);
   if (!record) return { isLocked: false, remainingMinutes: 0 };
@@ -114,7 +200,6 @@ export function checkRateLimit(ip: string): { isLocked: boolean; remainingMinute
     return { isLocked: true, remainingMinutes: Math.ceil(remainingMs / 60000) };
   }
 
-  // If lockout expired or older than 30 mins, clear
   if (now - record.lastAttempt > LOCKOUT_DURATION_MS * 2) {
     loginAttempts.delete(ip);
   }
@@ -122,9 +207,6 @@ export function checkRateLimit(ip: string): { isLocked: boolean; remainingMinute
   return { isLocked: false, remainingMinutes: 0 };
 }
 
-/**
- * Records a failed login attempt; triggers lockout if threshold reached
- */
 export function recordFailedAttempt(ip: string): { isLocked: boolean; attemptsLeft: number } {
   const now = Date.now();
   const record = loginAttempts.get(ip) || { count: 0, lockedUntil: 0, lastAttempt: now };
@@ -142,9 +224,6 @@ export function recordFailedAttempt(ip: string): { isLocked: boolean; attemptsLe
   return { isLocked: false, attemptsLeft: MAX_FAILED_ATTEMPTS - record.count };
 }
 
-/**
- * Clears failed attempts upon a successful login
- */
 export function clearFailedAttempts(ip: string): void {
   loginAttempts.delete(ip);
 }
