@@ -11,18 +11,14 @@ function getAdminSigningSecret(): string {
   return secret;
 }
 
-// Dedicated secret for Student Portal HMAC session signing, strictly separate from Supabase service-role key
-// and domain-separated from the admin signing key.
+// Dedicated secret for Student Portal HMAC session signing, strictly independent of
+// both SUPABASE_SERVICE_ROLE_KEY and ADMIN_SECRET_KEY.
 function getStudentSigningSecret(): string {
   const dedicated = process.env.STUDENT_SESSION_SECRET;
-  if (dedicated && dedicated.trim()) {
-    return dedicated;
+  if (!dedicated || !dedicated.trim()) {
+    throw new Error('Student session secret (STUDENT_SESSION_SECRET) is not configured in environment variables.');
   }
-  const baseSecret = getAdminSigningSecret();
-  return crypto
-    .createHmac('sha256', baseSecret)
-    .update('miratymz-student-portal-session-v1')
-    .digest('hex');
+  return dedicated;
 }
 
 export interface AdminTokenPayload {

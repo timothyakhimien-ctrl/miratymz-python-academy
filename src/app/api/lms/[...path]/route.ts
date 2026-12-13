@@ -641,8 +641,17 @@ async function handleRequest(request: Request, context: { params: { path: string
 
     return NextResponse.json({ error: 'LMS endpoint not found.' }, { status: 404 });
   } catch (err: any) {
-    console.error('LMS Bridge Error:', err);
-    return NextResponse.json({ error: err.message || 'Internal LMS error' }, { status: 500 });
+    console.error('LMS Bridge Error:', err?.message || err);
+    const isConfigError =
+      typeof err?.message === 'string' && err.message.includes('environment variables');
+    return NextResponse.json(
+      {
+        error: isConfigError
+          ? 'Authentication service is not configured on this server. Please contact the administrator.'
+          : 'Internal LMS error',
+      },
+      { status: 500 }
+    );
   }
 }
 
