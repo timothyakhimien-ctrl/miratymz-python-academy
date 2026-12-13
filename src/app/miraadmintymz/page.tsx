@@ -80,6 +80,18 @@ export default function AdminPage() {
   const [adminSidebarPinned, setAdminSidebarPinned] = useState(true);
   const [adminSidebarHovered, setAdminSidebarHovered] = useState(false);
 
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (adminSidebarOpen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [adminSidebarOpen]);
+
   // Registrations Data State
   const [registrations, setRegistrations] = useState<any[]>([]);
   const [stats, setStats] = useState({
@@ -680,7 +692,7 @@ export default function AdminPage() {
     { id: 'settings' as const, label: 'Academy Settings', icon: Settings },
   ];
 
-  const isAdminSidebarExpanded = adminSidebarPinned || adminSidebarHovered;
+  const isAdminSidebarExpanded = adminSidebarPinned || adminSidebarHovered || adminSidebarOpen;
 
   return (
     <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-slate-100 flex flex-col lg:flex-row">
@@ -720,22 +732,41 @@ export default function AdminPage() {
         </button>
       </div>
 
-      {/* CLAUDE-STYLE INDEPENDENT, COLLAPSIBLE & EXACT-ICON HOVER EXECUTIVE SIDEBAR */}
+      {/* Mobile Backdrop Overlay */}
+      {adminSidebarOpen && (
+        <div
+          onClick={() => setAdminSidebarOpen(false)}
+          className="lg:hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-sm"
+          aria-hidden="true"
+        />
+      )}
+
+      {/* CLAUDE-STYLE INDEPENDENT, COLLAPSIBLE & EXACT-ICON HOVER EXECUTIVE SIDEBAR (Fixed Right Slide-Over on Mobile) */}
       <aside
         onMouseLeave={() => setAdminSidebarHovered(false)}
         className={`${
-          adminSidebarOpen ? 'flex' : 'hidden'
-        } lg:flex flex-col justify-between shrink-0 bg-slate-950 text-slate-200 border-r border-slate-800 lg:h-screen lg:overflow-y-auto transition-all duration-200 ${
-          isAdminSidebarExpanded ? 'w-full lg:w-72' : 'w-full lg:w-[76px]'
+          adminSidebarOpen ? 'flex fixed inset-y-0 right-0 z-50 w-72 max-w-[85vw] shadow-2xl overflow-y-auto border-l border-slate-800' : 'hidden'
+        } lg:static lg:z-auto lg:shadow-none lg:flex flex-col justify-between shrink-0 bg-slate-950 text-slate-200 lg:border-r lg:border-l-0 border-slate-800 lg:h-screen lg:overflow-y-auto transition-all duration-200 ${
+          isAdminSidebarExpanded ? 'lg:w-72' : 'lg:w-[76px]'
         }`}
       >
-        <div className={`${isAdminSidebarExpanded ? 'p-5' : 'p-3'} space-y-5`}>
-          <div className="hidden lg:flex items-center justify-between gap-2">
-            {isAdminSidebarExpanded && (
-              <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
-                MiraTymz Admin
-              </span>
-            )}
+        <div className="p-4 space-y-5">
+          {/* Mobile Drawer Close Header */}
+          <div className="flex lg:hidden items-center justify-between gap-2 pb-2 border-b border-slate-800">
+            <span className="text-xs font-black uppercase tracking-widest text-emerald-400">
+              Admin Menu
+            </span>
+            <button
+              type="button"
+              onClick={() => setAdminSidebarOpen(false)}
+              aria-label="Close admin menu"
+              className="p-2 rounded-xl bg-slate-900 border border-slate-700 text-white hover:bg-slate-800 transition"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="hidden lg:flex items-center justify-start gap-2.5">
             <button
               type="button"
               onMouseEnter={() => {
@@ -746,10 +777,15 @@ export default function AdminPage() {
                 setAdminSidebarHovered(false);
               }}
               title={adminSidebarPinned ? 'Collapse sidebar' : 'Hover or click to pin sidebar open'}
-              className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition mx-auto lg:mx-0"
+              className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition shrink-0"
             >
               {adminSidebarPinned ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
             </button>
+            {isAdminSidebarExpanded && (
+              <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400 truncate">
+                MiraTymz Admin
+              </span>
+            )}
           </div>
 
           {isAdminSidebarExpanded ? (

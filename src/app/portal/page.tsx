@@ -196,6 +196,56 @@ export default function StudentPortalPage() {
     }
   }, [activeLesson?.id]);
 
+  // Sync ?tab= with browser history so Back/Swipe Back navigates between portal tabs
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const validTabs: PortalTab[] = ['dashboard', 'curriculum', 'classroom', 'notepad', 'codelab', 'assignments'];
+    const readTabFromUrl = (): PortalTab => {
+      const t = new URLSearchParams(window.location.search).get('tab') as PortalTab | null;
+      return t && validTabs.includes(t) ? t : 'dashboard';
+    };
+    const initialTab = readTabFromUrl();
+    setActiveTab(initialTab);
+    window.history.replaceState({ portalTab: initialTab }, '', initialTab === 'dashboard' ? '/portal' : `/portal?tab=${initialTab}`);
+
+    const onPopState = (e: PopStateEvent) => {
+      const stateTab = e.state?.portalTab as PortalTab | undefined;
+      const nextTab = stateTab && validTabs.includes(stateTab) ? stateTab : readTabFromUrl();
+      setActiveTab(nextTab);
+      setSidebarOpen(false);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  // Lock background page scroll while mobile right-drawer is open
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (sidebarOpen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [sidebarOpen]);
+
+  const navigateTab = (tab: PortalTab, lessonId?: number) => {
+    if (typeof lessonId === 'number') setSelectedLessonId(lessonId);
+    setSidebarOpen(false);
+    if (tab !== activeTab) {
+      setActiveTab(tab);
+      if (typeof window !== 'undefined') {
+        window.history.pushState(
+          { portalTab: tab },
+          '',
+          tab === 'dashboard' ? '/portal' : `/portal?tab=${tab}`
+        );
+      }
+    }
+  };
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthLoading(true);
@@ -287,7 +337,7 @@ export default function StudentPortalPage() {
   if (!student) {
     return (
       <div className="min-h-[82vh] bg-slate-50 flex items-center justify-center px-4 py-8 sm:py-12">
-        <div className="max-w-md w-full bg-white border border-slate-200 rounded-3xl p-5 sm:p-8 shadow-xl space-y-5">
+        <div className="max-w-md w-full bg-white border border-slate-200 border-b-4 border-b-slate-300/80 rounded-3xl p-5 sm:p-8 shadow-xl space-y-5">
           {/* Top Callout Banner: Immediately visible on mobile & desktop without scrolling */}
           <div className="bg-gradient-to-r from-emerald-50 to-gold-50 border-2 border-emerald-300 rounded-2xl p-3.5 space-y-2">
             <div className="text-xs font-black text-emerald-950">
@@ -426,21 +476,21 @@ export default function StudentPortalPage() {
       {sidebarOpen && (
         <div
           onClick={() => setSidebarOpen(false)}
-          className="lg:hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-xs"
+          className="lg:hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-sm"
           aria-hidden="true"
         />
       )}
 
-      {/* CLAUDE-STYLE INDEPENDENT, COLLAPSIBLE & EXACT-ICON HOVER SIDEBAR (Fixed Slide-Over on Mobile) */}
+      {/* CLAUDE-STYLE INDEPENDENT, COLLAPSIBLE & EXACT-ICON HOVER SIDEBAR (Fixed Right Slide-Over on Mobile) */}
       <aside
         onMouseLeave={() => setSidebarHovered(false)}
         className={`${
-          sidebarOpen ? 'flex fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] shadow-2xl overflow-y-auto' : 'hidden'
-        } lg:static lg:z-auto lg:shadow-none lg:flex flex-col justify-between shrink-0 bg-brand-950 text-slate-200 border-r border-brand-900 lg:h-screen lg:overflow-y-auto transition-all duration-200 ${
+          sidebarOpen ? 'flex fixed inset-y-0 right-0 z-50 w-72 max-w-[85vw] shadow-2xl overflow-y-auto border-l border-brand-800' : 'hidden'
+        } lg:static lg:z-auto lg:shadow-none lg:flex flex-col justify-between shrink-0 bg-brand-950 text-slate-200 lg:border-r lg:border-l-0 border-brand-900 lg:h-screen lg:overflow-y-auto transition-all duration-200 ${
           isSidebarExpanded ? 'lg:w-72' : 'lg:w-[76px]'
         }`}
       >
-        <div className={`${isSidebarExpanded || sidebarOpen ? 'p-5' : 'p-3'} space-y-5`}>
+        <div className="p-4 space-y-5">
           {/* Mobile Drawer Close Header */}
           <div className="flex lg:hidden items-center justify-between gap-2 pb-2 border-b border-brand-900">
             <span className="text-xs font-black uppercase tracking-widest text-emerald-400">
@@ -456,13 +506,8 @@ export default function StudentPortalPage() {
             </button>
           </div>
 
-          {/* Collapse / Pin Toggle Header: hovering ONLY this icon expands the collapsed sidebar */}
-          <div className="hidden lg:flex items-center justify-between gap-2">
-            {isSidebarExpanded && (
-              <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
-                MiraTymz Portal
-              </span>
-            )}
+          {/* Collapse / Pin Toggle Header: button stays stationary on the left while sidebar expands rightward */}
+          <div className="hidden lg:flex items-center justify-start gap-2.5">
             <button
               type="button"
               onMouseEnter={() => {
@@ -473,10 +518,15 @@ export default function StudentPortalPage() {
                 setSidebarHovered(false);
               }}
               title={sidebarPinned ? 'Collapse sidebar' : 'Hover or click to pin sidebar open'}
-              className="p-2 rounded-xl bg-brand-900/80 hover:bg-brand-800 border border-brand-800 text-slate-300 hover:text-white transition mx-auto lg:mx-0"
+              className="p-2 rounded-xl bg-brand-900/80 hover:bg-brand-800 border border-brand-800 text-slate-300 hover:text-white transition shrink-0"
             >
               {sidebarPinned ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
             </button>
+            {isSidebarExpanded && (
+              <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400 truncate">
+                MiraTymz Portal
+              </span>
+            )}
           </div>
 
           {/* Student Profile Card */}
@@ -507,10 +557,7 @@ export default function StudentPortalPage() {
                   key={item.id}
                   type="button"
                   title={!isSidebarExpanded ? item.label : undefined}
-                  onClick={() => {
-                    setActiveTab(item.id);
-                    setSidebarOpen(false);
-                  }}
+                  onClick={() => navigateTab(item.id)}
                   className={`w-full flex items-center ${
                     isSidebarExpanded ? 'gap-3 px-4' : 'justify-center px-2'
                   } py-3 rounded-xl text-xs sm:text-sm font-bold transition text-left ${
@@ -547,7 +594,16 @@ export default function StudentPortalPage() {
           )}
         </div>
 
-        <div className={`${isSidebarExpanded ? 'p-5' : 'p-3'} border-t border-brand-900`}>
+        <div className={`${isSidebarExpanded ? 'p-5' : 'p-3'} border-t border-brand-900 space-y-2`}>
+          <Link
+            href="/"
+            title="Visit Main Site"
+            onClick={() => setSidebarOpen(false)}
+            className="w-full flex items-center justify-center gap-2 bg-brand-900/70 hover:bg-brand-800 border border-brand-800 text-emerald-300 hover:text-white text-xs font-bold py-2.5 rounded-xl transition"
+          >
+            <ExternalLink className="w-4 h-4 shrink-0" />
+            {isSidebarExpanded && <span>Visit Main Site</span>}
+          </Link>
           <button
             type="button"
             title="Sign Out of Portal"
@@ -572,7 +628,7 @@ export default function StudentPortalPage() {
             {/* 1. DASHBOARD */}
             {activeTab === 'dashboard' && (
               <div className="space-y-6">
-                <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
+                <div className="bg-white border border-slate-200 border-b-4 border-b-slate-300/80 rounded-3xl p-6 shadow-md space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
                       <span className="text-xs font-black uppercase tracking-wider text-emerald-700">
@@ -587,7 +643,7 @@ export default function StudentPortalPage() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => setActiveTab('classroom')}
+                      onClick={() => navigateTab('classroom')}
                       className="bg-brand-800 hover:bg-brand-900 text-white font-extrabold text-xs sm:text-sm px-5 py-3 rounded-xl shadow transition inline-flex items-center gap-2 self-start sm:self-auto"
                     >
                       <PlayCircle className="w-4 h-4 text-gold-400" />
@@ -739,7 +795,7 @@ export default function StudentPortalPage() {
 
                 {/* Announcements & Feedback */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
+                  <div className="bg-white border border-slate-200 border-b-4 border-b-slate-300/80 rounded-3xl p-6 shadow-md space-y-4">
                     <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
                       <Bell className="w-5 h-5 text-gold-600" />
                       <span>Academy Announcements</span>
@@ -758,7 +814,7 @@ export default function StudentPortalPage() {
                     )}
                   </div>
 
-                  <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
+                  <div className="bg-white border border-slate-200 border-b-4 border-b-slate-300/80 rounded-3xl p-6 shadow-md space-y-4">
                     <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
                       <MessageSquare className="w-5 h-5 text-emerald-700" />
                       <span>Recent Instructor Feedback</span>
@@ -838,20 +894,14 @@ export default function StudentPortalPage() {
                       <div className="flex flex-wrap gap-2 shrink-0">
                         <button
                           type="button"
-                          onClick={() => {
-                            setSelectedLessonId(lesson.id);
-                            setActiveTab('classroom');
-                          }}
+                          onClick={() => navigateTab('classroom', lesson.id)}
                           className="text-xs font-bold bg-brand-800 hover:bg-brand-900 text-white px-3.5 py-2 rounded-xl transition"
                         >
                           Watch Lesson
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
-                            setSelectedLessonId(lesson.id);
-                            setActiveTab('codelab');
-                          }}
+                          onClick={() => navigateTab('codelab', lesson.id)}
                           className="text-xs font-bold bg-slate-900 hover:bg-slate-800 text-gold-400 px-3.5 py-2 rounded-xl transition"
                         >
                           Open Code Lab
@@ -1045,10 +1095,7 @@ export default function StudentPortalPage() {
                         </span>
                         <button
                           type="button"
-                          onClick={() => {
-                            setSelectedLessonId(l.id);
-                            setActiveTab('codelab');
-                          }}
+                          onClick={() => navigateTab('codelab', l.id)}
                           className="text-xs font-bold bg-brand-800 text-white px-3 py-1.5 rounded-xl"
                         >
                           Open Lab
