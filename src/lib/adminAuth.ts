@@ -2,18 +2,27 @@ import crypto from 'crypto';
 
 export const STUDENT_COOKIE_NAME = 'miratymz_student_session';
 
-// Require an environment-configured secret for signing and verifying tokens.
-// Never fall back to a hardcoded string literal.
-function getSigningSecret(): string {
-  const secret =
-    process.env.ADMIN_SECRET_KEY ||
-    process.env.ADMIN_JWT_SECRET ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY;
-
+// Dedicated secret for Admin HMAC token signing (never falls back to SUPABASE_SERVICE_ROLE_KEY)
+function getAdminSigningSecret(): string {
+  const secret = process.env.ADMIN_SECRET_KEY || process.env.ADMIN_JWT_SECRET;
   if (!secret || !secret.trim()) {
-    throw new Error('Authentication signing secret is not configured in environment variables.');
+    throw new Error('Admin signing secret (ADMIN_SECRET_KEY) is not configured in environment variables.');
   }
   return secret;
+}
+
+// Dedicated secret for Student Portal HMAC session signing, strictly separate from Supabase service-role key
+// and domain-separated from the admin signing key.
+function getStudentSigningSecret(): string {
+  const dedicated = process.env.STUDENT_SESSION_SECRET;
+  if (dedicated && dedicated.trim()) {
+    return dedicated;
+  }
+  const baseSecret = getAdminSigningSecret();
+  return crypto
+    .createHmac('sha256', baseSecret)
+    .update('miratymz-student-portal-session-v1')
+    .digest('hex');
 }
 
 export interface AdminTokenPayload {
@@ -29,15 +38,15 @@ export interface StudentTokenPayload {
   exp: number;
 }
 
-function signPayload(payloadObj: object): string {
+function signPayload(payloadObj: object, secret: string): string {
   const payloadB64 = Buffer.from(JSON.stringify(payloadObj)).toString('base64url');
-  const hmac = crypto.createHmac('sha256', getSigningSecret());
+  const hmac = crypto.createHmac('sha256', secret);
   hmac.update(payloadB64);
   const signature = hmac.digest('base64url');
   return `${payloadB64}.${signature}`;
 }
 
-function verifySignedToken<T extends { exp?: number }>(token: string): T | null {
+function verifySignedToken<T extends { exp?: number }>(token: string, secret: string): T | null {
   if (!token || typeof token !== 'string') return null;
 
   try {
@@ -47,7 +56,7 @@ function verifySignedToken<T extends { exp?: number }>(token: string): T | null 
     const [payloadB64, signature] = parts;
     if (!payloadB64 || !signature) return null;
 
-    const hmac = crypto.createHmac('sha256', getSigningSecret());
+    const hmac = crypto.createHmac('sha256', secret);
     hmac.update(payloadB64);
     const expectedSignature = hmac.digest('base64url');
 
@@ -80,7 +89,7 @@ export function createAdminToken(username: string): string {
     role: 'admin',
     exp: Date.now() + 1000 * 60 * 60 * 24 * 7,
   };
-  return signPayload(payload);
+  return signPayload(payload, getAdminSigningSecret());
 }
 
 /**
@@ -88,11 +97,15 @@ export function createAdminToken(username: string): string {
  * Unsigned legacy tokens are strictly rejected.
  */
 export function verifyAdminToken(token: string): { valid: boolean; user?: string } {
-  const payload = verifySignedToken<AdminTokenPayload>(token);
-  if (!payload || !payload.user || (payload.role && payload.role !== 'admin')) {
+  try {
+    const payload = verifySignedToken<AdminTokenPayload>(token, getAdminSigningSecret());
+    if (!payload || !payload.user || (payload.role && payload.role !== 'admin')) {
+      return { valid: false };
+    }
+    return { valid: true, user: payload.user };
+  } catch {
     return { valid: false };
   }
-  return { valid: true, user: payload.user };
 }
 
 /**
@@ -117,7 +130,7 @@ export function createStudentToken(trackingId: string, fullName: string): string
     role: 'student',
     exp: Date.now() + 1000 * 60 * 60 * 24 * 7,
   };
-  return signPayload(payload);
+  return signPayload(payload, getStudentSigningSecret());
 }
 
 /**
@@ -128,15 +141,19 @@ export function verifyStudentToken(token: string): {
   trackingId?: string;
   fullName?: string;
 } {
-  const payload = verifySignedToken<StudentTokenPayload>(token);
-  if (!payload || payload.role !== 'student' || !payload.trackingId) {
+  try {
+    const payload = verifySignedToken<StudentTokenPayload>(token, getStudentSigningSecret());
+    if (!payload || payload.role !== 'student' || !payload.trackingId) {
+      return { valid: false };
+    }
+    return {
+      valid: true,
+      trackingId: payload.trackingId.trim().toUpperCase(),
+      fullName: payload.fullName || '',
+    };
+  } catch {
     return { valid: false };
   }
-  return {
-    valid: true,
-    trackingId: payload.trackingId.trim().toUpperCase(),
-    fullName: payload.fullName || '',
-  };
 }
 
 function extractCookie(cookieHeader: string | null, name: string): string | null {
