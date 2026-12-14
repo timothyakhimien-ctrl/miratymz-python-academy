@@ -101,6 +101,11 @@ export interface LmsState {
   notes: Record<string, Record<number, string>>; // tracking_id -> lesson_id -> note content
   submissions: LmsCodeSubmission[];
   student_projects?: StudentProjectRecord[];
+  student_avatars?: Record<string, string>; // tracking_id -> public avatar URL
+  cohort_settings?: {
+    batch_name: string;
+    unlocked_weeks: number;
+  };
   announcements: LmsAnnouncement[];
   waitlist: LmsWaitlistEntry[];
   quiz_questions?: LmsQuizQuestion[];

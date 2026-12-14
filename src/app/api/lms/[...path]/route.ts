@@ -201,6 +201,7 @@ async function handleRequest(request: Request, context: { params: { path: string
           { status: 403 }
         );
       }
+      const lmsState = await getLmsState();
       return NextResponse.json({
         authenticated: true,
         student: {
@@ -210,6 +211,7 @@ async function handleRequest(request: Request, context: { params: { path: string
           category: reg.category || 'uniben',
           institution: reg.institution || '',
           status: reg.status,
+          avatar_url: lmsState.student_avatars?.[reg.tracking_id] || null,
         },
       });
     }
@@ -274,9 +276,53 @@ async function handleRequest(request: Request, context: { params: { path: string
             progress_percent: progressPercent,
             current_week: currentWeek,
           },
+          cohort_settings: state.cohort_settings || { batch_name: 'Cohort 2026 • Batch A', unlocked_weeks: 8 },
+          avatar_url: state.student_avatars?.[trackingId] || null,
           announcements: state.announcements.filter((a) => a.is_active).slice(0, 10),
           recent_feedback: recentFeedback,
         });
+      }
+
+      // 4B. STUDENT PROFILE PICTURE UPLOAD: POST /api/lms/portal/avatar
+      if (method === 'POST' && subpath === 'portal/avatar') {
+        const formData = await request.formData();
+        const file = formData.get('file') as File | null;
+        if (!file || !(file instanceof File) || file.size === 0) {
+          return NextResponse.json({ error: 'Please select an image file to upload.' }, { status: 400 });
+        }
+        const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
+        if (file.size > MAX_AVATAR_BYTES) {
+          return NextResponse.json({ error: 'Profile photo must be under 2MB.' }, { status: 400 });
+        }
+        const mime = (file.type || '').toLowerCase();
+        const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+        if (!allowed.includes(mime)) {
+          return NextResponse.json({ error: 'Only JPG, PNG, or WebP images are allowed.' }, { status: 400 });
+        }
+
+        const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
+        const supabase = getServiceSupabase();
+        const bucketName = 'student-avatars';
+        await supabase.storage.createBucket(bucketName, { public: true }).catch(() => {});
+
+        const filePath = `${authedTrackingId}-${Date.now()}.${ext}`;
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const { error: upErr } = await supabase.storage.from(bucketName).upload(filePath, bytes, {
+          contentType: mime,
+          upsert: true,
+        });
+        if (upErr) {
+          return NextResponse.json({ error: 'Could not upload profile photo right now.' }, { status: 500 });
+        }
+        const { data: pubData } = supabase.storage.from(bucketName).getPublicUrl(filePath);
+        const avatarUrl = pubData.publicUrl;
+
+        const state = await getLmsState();
+        if (!state.student_avatars) state.student_avatars = {};
+        state.student_avatars[authedTrackingId] = avatarUrl;
+        await saveLmsState(state);
+
+        return NextResponse.json({ success: true, avatar_url: avatarUrl });
       }
 
       // 5. PORTAL CURRICULUM: GET /api/lms/portal/curriculum
@@ -752,6 +798,29 @@ async function handleRequest(request: Request, context: { params: { path: string
           }
           await saveLmsState(state);
           return NextResponse.json({ success: true, message: 'Student project deleted safely.' });
+        }
+      }
+
+      // ADMIN COHORT BATCH & WEEKLY UNLOCK SETTINGS: GET/POST /api/lms/admin/cohort
+      if (pathParts[1] === 'cohort') {
+        const state = await getLmsState();
+        if (method === 'GET') {
+          return NextResponse.json({
+            success: true,
+            cohort_settings: state.cohort_settings || { batch_name: 'Cohort 2026 • Batch A', unlocked_weeks: 8 },
+          });
+        }
+        if (method === 'POST') {
+          const body = await request.json();
+          const batchName = String(body.batch_name || 'Cohort 2026 • Batch A').trim().slice(0, 60) || 'Cohort 2026 • Batch A';
+          const unlockedWeeks = Math.max(1, Math.min(8, Number(body.unlocked_weeks) || 8));
+          state.cohort_settings = { batch_name: batchName, unlocked_weeks: unlockedWeeks };
+          await saveLmsState(state);
+          return NextResponse.json({
+            success: true,
+            cohort_settings: state.cohort_settings,
+            message: `Cohort updated: ${batchName} (Weeks 1–${unlockedWeeks} unlocked).`,
+          });
         }
       }
     }
