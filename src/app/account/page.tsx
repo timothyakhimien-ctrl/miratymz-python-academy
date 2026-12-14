@@ -133,10 +133,25 @@ export default function GeneralAccountPage() {
     };
   }, []);
 
+  const formatAuthError = (err: any, fallback: string) => {
+    const raw = String(err?.message || fallback);
+    const lower = raw.toLowerCase();
+    if (lower.includes('rate limit') || lower.includes('429') || lower.includes('too many requests')) {
+      return 'Email rate limit reached (Supabase default mailer only allows ~2 emails/hour). Configure Custom SMTP in Supabase or wait a few minutes before retrying.';
+    }
+    if (lower.includes('redirect') && lower.includes('not allowed')) {
+      return 'This website URL is not in Supabase Redirect URLs allowlist yet. Add it in Supabase Auth → URL Configuration.';
+    }
+    return raw;
+  };
+
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     const supabase = getBrowserSupabase();
-    if (!supabase) return;
+    if (!supabase) {
+      setAuthError('Authentication service is not configured on this environment.');
+      return;
+    }
 
     setAuthBusy(true);
     setAuthError('');
@@ -150,7 +165,7 @@ export default function GeneralAccountPage() {
       if (error) throw error;
       setAuthMessage('Signed in successfully!');
     } catch (err: any) {
-      const msg = String(err?.message || 'Invalid email or password.');
+      const msg = formatAuthError(err, 'Invalid email or password.');
       if (msg.toLowerCase().includes('email not confirmed')) {
         setNeedsVerificationEmail(true);
         setAuthError('Your email is not verified yet. Please check your inbox or resend the verification link below.');
@@ -180,7 +195,7 @@ export default function GeneralAccountPage() {
       if (error) throw error;
       setAuthMessage('A fresh verification link has been sent! Check your inbox and spam folder.');
     } catch (err: any) {
-      setAuthError(err?.message || 'Could not resend verification email right now.');
+      setAuthError(formatAuthError(err, 'Could not resend verification email right now.'));
     } finally {
       setResendingEmail(false);
     }
@@ -189,7 +204,10 @@ export default function GeneralAccountPage() {
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
     const supabase = getBrowserSupabase();
-    if (!supabase) return;
+    if (!supabase) {
+      setAuthError('Authentication service is not configured on this environment.');
+      return;
+    }
 
     if (!signupFullName.trim() || signupFullName.trim().length < 2) {
       setAuthError('Please enter your full name.');
@@ -229,7 +247,7 @@ export default function GeneralAccountPage() {
         setMode('signin');
       }
     } catch (err: any) {
-      setAuthError(err.message || 'Could not create account.');
+      setAuthError(formatAuthError(err, 'Could not create account.'));
     } finally {
       setAuthBusy(false);
     }
@@ -238,7 +256,10 @@ export default function GeneralAccountPage() {
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     const supabase = getBrowserSupabase();
-    if (!supabase) return;
+    if (!supabase) {
+      setAuthError('Authentication service is not configured on this environment.');
+      return;
+    }
 
     setAuthBusy(true);
     setAuthError('');
@@ -249,7 +270,7 @@ export default function GeneralAccountPage() {
       if (error) throw error;
       setAuthMessage('Password reset instructions have been sent to your email address.');
     } catch (err: any) {
-      setAuthError(err.message || 'Could not send password reset email.');
+      setAuthError(formatAuthError(err, 'Could not send password reset email.'));
     } finally {
       setAuthBusy(false);
     }
