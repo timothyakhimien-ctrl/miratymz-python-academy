@@ -127,11 +127,11 @@ export const BONUS_DICE_TASKS: BonusTask[] = [
   {
     id: 'bonus-slice',
     title: 'Reverse Step Slicing',
-    prompt: 'What does this expression evaluate to?',
+    prompt: 'What does this expression print?',
     code: 'text = "MiraTymz"\nprint(text[::-2])',
-    options: ['zmaM', 'zTrm', 'zyTa', 'zyaM'],
-    correctIndex: 3,
-    explanation: 'Starting from the end and stepping by -2 picks indices 7("z"), 5("y"), 3("a"), 1("i")... wait: indices 7=z, 5=y, 3=a, 1=i -> "zyai". Let us check carefully!',
+    options: ['zyai', 'zmaM', 'zyTa', 'iayz'],
+    correctIndex: 0,
+    explanation: 'Stepping backwards by -2 picks index 7 ("z"), 5 ("y"), 3 ("a"), and 1 ("i") -> "zyai".',
     badgeTitle: 'Slice Master (7d)',
   },
   {
@@ -149,8 +149,8 @@ export const BONUS_DICE_TASKS: BonusTask[] = [
     title: 'Bool as Dict Key',
     prompt: 'What is printed?',
     code: 'd = {1: "int", True: "bool"}\nprint(len(d), d[1])',
-    options: ['2 int', '1 bool', '1 int', '2 bool'],
-    correctIndex: 1,
+    options: ['2 int', '1 int', '1 bool', '2 bool'],
+    correctIndex: 2,
     explanation: 'In Python, True == 1 and hash(True) == hash(1), so True overwrites the value of key 1.',
     badgeTitle: 'Hash Ninja (7d)',
   },
@@ -159,8 +159,8 @@ export const BONUS_DICE_TASKS: BonusTask[] = [
     title: 'Generator Exhaustion',
     prompt: 'What does the second list(g) return?',
     code: 'g = (x * 2 for x in range(3))\nfirst = list(g)\nsecond = list(g)\nprint(second)',
-    options: ['[0, 2, 4]', '[]', 'None', 'StopIteration'],
-    correctIndex: 1,
+    options: ['[0, 2, 4]', 'None', 'StopIteration', '[]'],
+    correctIndex: 3,
     explanation: 'Generators are single-pass iterators. Once consumed by list(g), they are exhausted and yield nothing further.',
     badgeTitle: 'Generator Pro (7d)',
   },
@@ -169,8 +169,8 @@ export const BONUS_DICE_TASKS: BonusTask[] = [
     title: 'Chained Comparisons',
     prompt: 'What does this evaluate to?',
     code: 'print(1 < 2 == True)',
-    options: ['True', 'False', 'SyntaxError', 'None'],
-    correctIndex: 1,
+    options: ['False', 'True', 'SyntaxError', 'None'],
+    correctIndex: 0,
     explanation: 'Python chains comparisons: (1 < 2) and (2 == True) -> True and False -> False.',
     badgeTitle: 'Logic Architect (7d)',
   },
@@ -179,25 +179,12 @@ export const BONUS_DICE_TASKS: BonusTask[] = [
     title: 'Tuple Containing a List',
     prompt: 'What happens when this code runs?',
     code: 't = (1, [2, 3])\nt[1].append(4)\nprint(t)',
-    options: ['TypeError', '(1, [2, 3, 4])', '(1, [2, 3])', '(1, 4)'],
-    correctIndex: 1,
+    options: ['TypeError', '(1, [2, 3])', '(1, [2, 3, 4])', '(1, 4)'],
+    correctIndex: 2,
     explanation: 'A tuple is immutable regarding which objects it references, but a mutable list inside it can still be modified in place.',
     badgeTitle: 'Memory Sage (7d)',
   },
 ];
-
-// Correct the first bonus task options so explanation & answer are 100% Python-accurate:
-// "MiraTymz": 0=M, 1=i, 2=r, 3=a, 4=T, 5=y, 6=m, 7=z -> [::-2] = index 7,5,3,1 = "zyai"
-BONUS_DICE_TASKS[0] = {
-  id: 'bonus-slice',
-  title: 'Reverse Step Slicing',
-  prompt: 'What does this expression print?',
-  code: 'text = "MiraTymz"\nprint(text[::-2])',
-  options: ['zmaM', 'zyai', 'zyTa', 'iayz'],
-  correctIndex: 1,
-  explanation: 'Stepping backwards by -2 picks index 7 ("z"), 5 ("y"), 3 ("a"), and 1 ("i") -> "zyai".',
-  badgeTitle: 'Slice Master (7d)',
-};
 
 export interface TemporaryBonusBadge {
   title: string;

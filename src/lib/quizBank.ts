@@ -51,16 +51,22 @@ export const QUIZ_STAGES: QuizStageMeta[] = [
 type CompactQ = [string, [string, string, string, string], number, string, string];
 
 function buildStage(stage: number, startId: number, points: number, rows: CompactQ[]): QuizQuestionSeed[] {
-  return rows.map(([question, options, correct_index, topic, explanation], idx) => ({
-    id: startId + idx,
-    stage,
-    question,
-    options,
-    correct_index,
-    explanation,
-    points,
-    topic,
-  }));
+  return rows.map(([question, options, correct_index, topic, explanation], idx) => {
+    // Deterministically distribute correct answers evenly across A(0), B(1), C(2), D(3)
+    const targetIndex = (idx * 3 + stage) % 4;
+    const shift = (targetIndex - correct_index + 4) % 4;
+    const rotatedOptions = options.map((_, i) => options[(i - shift + 4) % 4]);
+    return {
+      id: startId + idx,
+      stage,
+      question,
+      options: rotatedOptions,
+      correct_index: targetIndex,
+      explanation,
+      points,
+      topic,
+    };
+  });
 }
 
 const STAGE_1_ROWS: CompactQ[] = [

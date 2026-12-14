@@ -16,6 +16,9 @@ export interface ArenaTask {
   starterCode: string;
   botTargetSeconds: number;
   botName: string;
+  hint: string;
+  partialReveal: string;
+  solutionCode: string;
   testCases: ArenaTestCase[];
 }
 
@@ -37,6 +40,20 @@ export const ARENA_TASKS: ArenaTask[] = [
 `,
     botTargetSeconds: 95,
     botName: 'PyBot Novice [SIMULATED]',
+    hint: 'Loop through each number n in nums and check if n % 2 == 0 before adding to total.',
+    partialReveal: `def sum_even(nums):
+    total = 0
+    for n in nums:
+        if ___:
+            total += n
+    return total`,
+    solutionCode: `def sum_even(nums):
+    """Return the sum of all even integers in nums."""
+    total = 0
+    for n in nums:
+        if n % 2 == 0:
+            total += n
+    return total`,
     testCases: [
       { label: 'Mixed list', call: 'sum_even([1, 2, 3, 4, 5, 6])', expected: '12' },
       { label: 'All odd numbers', call: 'sum_even([1, 3, 5])', expected: '0' },
@@ -62,6 +79,22 @@ export const ARENA_TASKS: ArenaTask[] = [
 `,
     botTargetSeconds: 110,
     botName: 'PyBot Sprint [SIMULATED]',
+    hint: 'Convert each character with ch.lower() and check `if ch.lower() in vowels:`.',
+    partialReveal: `def count_vowels(text):
+    vowels = "aeiou"
+    count = 0
+    for ch in text:
+        if ch.lower() in ___:
+            count += 1
+    return count`,
+    solutionCode: `def count_vowels(text):
+    """Count vowels case-insensitively."""
+    vowels = "aeiou"
+    count = 0
+    for ch in text:
+        if ch.lower() in vowels:
+            count += 1
+    return count`,
     testCases: [
       { label: 'Brand name', call: 'count_vowels("MiraTymz")', expected: '2' },
       { label: 'Uppercase mix', call: 'count_vowels("AEIOU python")', expected: '6' },
@@ -86,6 +119,14 @@ export const ARENA_TASKS: ArenaTask[] = [
 `,
     botTargetSeconds: 135,
     botName: 'PyBot Logic [SIMULATED]',
+    hint: 'After building `cleaned`, compare `cleaned == cleaned[::-1]`.',
+    partialReveal: `def is_palindrome(text):
+    cleaned = "".join(ch.lower() for ch in text if ch.isalnum())
+    return cleaned == ___`,
+    solutionCode: `def is_palindrome(text):
+    """Return True if text is a palindrome ignoring case/symbols."""
+    cleaned = "".join(ch.lower() for ch in text if ch.isalnum())
+    return cleaned == cleaned[::-1]`,
     testCases: [
       { label: 'Classic phrase', call: 'is_palindrome("A man, a plan, a canal: Panama")', expected: 'True' },
       { label: 'Not palindrome', call: 'is_palindrome("Python")', expected: 'False' },
@@ -110,6 +151,24 @@ export const ARENA_TASKS: ArenaTask[] = [
 `,
     botTargetSeconds: 175,
     botName: 'PyBot Architect [SIMULATED]',
+    hint: 'For each index i, num in enumerate(nums), compute needed = target - num and check if needed is in seen.',
+    partialReveal: `def two_sum(nums, target):
+    seen = {}
+    for i, num in enumerate(nums):
+        needed = target - num
+        if needed in seen:
+            return [seen[needed], i]
+        seen[num] = i
+    return None`,
+    solutionCode: `def two_sum(nums, target):
+    """Return [i, j] with nums[i] + nums[j] == target, else None."""
+    seen = {}
+    for i, num in enumerate(nums):
+        needed = target - num
+        if needed in seen:
+            return [seen[needed], i]
+        seen[num] = i
+    return None`,
     testCases: [
       { label: 'Standard pair', call: 'two_sum([2, 7, 11, 15], 9)', expected: '[0, 1]' },
       { label: 'Middle pair', call: 'two_sum([3, 2, 4], 6)', expected: '[1, 2]' },

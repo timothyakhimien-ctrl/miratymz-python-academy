@@ -414,6 +414,146 @@ async function handleRequest(request: Request, context: { params: { path: string
       }
     }
 
+    // 7. CODING ARENA STATE, CREDITS, HINTS & LEADERBOARD
+    if (pathParts[0] === 'arena') {
+      const action = pathParts[1] || '';
+      const urlObj = new URL(request.url);
+      const HINT_COSTS = { hint: 10, partial: 20, solution: 35 } as const;
+
+      if (method === 'GET' && action === 'state') {
+        const playerId = String(urlObj.searchParams.get('player_id') || 'guest').trim().slice(0, 64) || 'guest';
+        const taskId = String(urlObj.searchParams.get('task_id') || '').trim();
+        const state = await getGrowthState();
+        const profile = state.arena_profiles?.[playerId] || {
+          credits: 40,
+          solved_tasks: [],
+          unlocked_reveals: {},
+          updated_at: new Date().toISOString(),
+        };
+        const leaderboard = (state.arena_leaderboard || [])
+          .filter((e) => !taskId || e.task_id === taskId)
+          .sort((a, b) => Number(a.assisted) - Number(b.assisted) || b.score - a.score || a.time_sec - b.time_sec)
+          .slice(0, 15);
+        return NextResponse.json({ success: true, profile, leaderboard }, { headers: { 'Cache-Control': 'no-store' } });
+      }
+
+      if (method === 'POST' && action === 'unlock') {
+        const body = await request.json();
+        const playerId = String(body.player_id || '').trim().slice(0, 64);
+        const taskId = String(body.task_id || '').trim().slice(0, 40);
+        const tier = String(body.tier || '') as 'hint' | 'partial' | 'solution';
+        if (!playerId || !taskId || !(tier in HINT_COSTS)) {
+          return NextResponse.json({ error: 'Invalid unlock request.' }, { status: 400 });
+        }
+        const cost = HINT_COSTS[tier];
+        const result = await withGrowthLock(async () => {
+          const state = await getGrowthState();
+          if (!state.arena_profiles) state.arena_profiles = {};
+          const profile = state.arena_profiles[playerId] || {
+            credits: 40,
+            solved_tasks: [],
+            unlocked_reveals: {},
+            updated_at: new Date().toISOString(),
+          };
+          const existing = profile.unlocked_reveals[taskId] || [];
+          if (existing.includes(tier)) {
+            return { ok: true as const, profile, alreadyUnlocked: true };
+          }
+          if (profile.credits < cost) {
+            return { ok: false as const, error: `Not enough credits (need ${cost}, have ${profile.credits}).` };
+          }
+          profile.credits -= cost;
+          profile.unlocked_reveals[taskId] = [...existing, tier];
+          profile.updated_at = new Date().toISOString();
+          state.arena_profiles[playerId] = profile;
+          await saveGrowthState(state);
+          return { ok: true as const, profile, alreadyUnlocked: false };
+        });
+
+        if (!result.ok) {
+          return NextResponse.json({ error: result.error }, { status: 400 });
+        }
+        return NextResponse.json({ success: true, profile: result.profile });
+      }
+
+      if (method === 'POST' && action === 'submit') {
+        const body = await request.json();
+        const playerId = String(body.player_id || 'guest').trim().slice(0, 64) || 'guest';
+        const playerName = String(body.player_name || 'Python Challenger').trim().slice(0, 32) || 'Python Challenger';
+        const taskId = String(body.task_id || '').trim().slice(0, 40);
+        const score = Math.max(0, Math.min(100, Math.round(Number(body.score) || 0)));
+        const timeSec = Math.max(1, Math.min(3600, Math.round(Number(body.time_sec) || 60)));
+        const passedCount = Math.max(0, Math.round(Number(body.passed_count) || 0));
+        const totalCount = Math.max(1, Math.round(Number(body.total_count) || 4));
+        const execCount = Math.max(1, Math.round(Number(body.exec_count) || 1));
+
+        if (!taskId) {
+          return NextResponse.json({ error: 'Task ID is required.' }, { status: 400 });
+        }
+
+        const out = await withGrowthLock(async () => {
+          const state = await getGrowthState();
+          if (!state.arena_profiles) state.arena_profiles = {};
+          if (!state.arena_leaderboard) state.arena_leaderboard = [];
+
+          const profile = state.arena_profiles[playerId] || {
+            credits: 40,
+            solved_tasks: [],
+            unlocked_reveals: {},
+            updated_at: new Date().toISOString(),
+          };
+          const reveals = profile.unlocked_reveals[taskId] || [];
+          const assisted = reveals.includes('solution');
+
+          let creditsEarned = 0;
+          if (passedCount === totalCount && !profile.solved_tasks.includes(taskId) && !assisted) {
+            creditsEarned = 25;
+            profile.credits += creditsEarned;
+            profile.solved_tasks.push(taskId);
+          }
+          profile.updated_at = new Date().toISOString();
+          state.arena_profiles[playerId] = profile;
+
+          // Record leaderboard entry (keep best unassisted or assisted entry per player per task)
+          const existingIdx = state.arena_leaderboard.findIndex(
+            (e) => e.task_id === taskId && e.player_id === playerId
+          );
+          const nextEntry = {
+            id: `arena-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            player_id: playerId,
+            player_name: playerName,
+            task_id: taskId,
+            score: assisted ? Math.min(score, 65) : score,
+            time_sec: timeSec,
+            passed_count: passedCount,
+            total_count: totalCount,
+            assisted: assisted || execCount < 1,
+            created_at: new Date().toISOString(),
+          };
+          if (existingIdx >= 0) {
+            const prev = state.arena_leaderboard[existingIdx];
+            if (nextEntry.score > prev.score || (nextEntry.score === prev.score && nextEntry.time_sec < prev.time_sec)) {
+              state.arena_leaderboard[existingIdx] = nextEntry;
+            }
+          } else {
+            state.arena_leaderboard.unshift(nextEntry);
+          }
+          if (state.arena_leaderboard.length > 200) {
+            state.arena_leaderboard = state.arena_leaderboard.slice(0, 200);
+          }
+
+          await saveGrowthState(state);
+          const leaderboard = state.arena_leaderboard
+            .filter((e) => e.task_id === taskId)
+            .sort((a, b) => Number(a.assisted) - Number(b.assisted) || b.score - a.score || a.time_sec - b.time_sec)
+            .slice(0, 15);
+          return { profile, leaderboard, creditsEarned };
+        });
+
+        return NextResponse.json({ success: true, ...out });
+      }
+    }
+
     return NextResponse.json({ error: 'Growth endpoint not found.' }, { status: 404 });
   } catch (err: any) {
     console.error('Growth API Error:', err);
