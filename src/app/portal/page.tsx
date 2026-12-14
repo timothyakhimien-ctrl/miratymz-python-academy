@@ -26,9 +26,11 @@ import {
   Award,
   Share2,
   Sparkles,
+  FolderCode,
 } from 'lucide-react';
 import PyodideRunner from '@/components/PyodideRunner';
 import AmbassadorHubModal from '@/components/AmbassadorHubModal';
+import StudentProjectWorkspace from '@/components/StudentProjectWorkspace';
 
 interface StudentSession {
   tracking_id: string;
@@ -63,7 +65,7 @@ interface LessonItem {
   };
 }
 
-type PortalTab = 'dashboard' | 'curriculum' | 'classroom' | 'notepad' | 'codelab' | 'assignments';
+type PortalTab = 'dashboard' | 'curriculum' | 'classroom' | 'notepad' | 'codelab' | 'workspace' | 'assignments';
 
 export default function StudentPortalPage() {
   const [student, setStudent] = useState<StudentSession | null>(null);
@@ -199,7 +201,7 @@ export default function StudentPortalPage() {
   // Sync ?tab= with browser history so Back/Swipe Back navigates between portal tabs
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const validTabs: PortalTab[] = ['dashboard', 'curriculum', 'classroom', 'notepad', 'codelab', 'assignments'];
+    const validTabs: PortalTab[] = ['dashboard', 'curriculum', 'classroom', 'notepad', 'codelab', 'workspace', 'assignments'];
     const readTabFromUrl = (): PortalTab => {
       const t = new URLSearchParams(window.location.search).get('tab') as PortalTab | null;
       return t && validTabs.includes(t) ? t : 'dashboard';
@@ -443,6 +445,7 @@ export default function StudentPortalPage() {
     { id: 'classroom', label: 'Video Classroom', icon: PlayCircle },
     { id: 'notepad', label: 'Student Notepad', icon: StickyNote },
     { id: 'codelab', label: 'Python Code Lab', icon: Code2 },
+    { id: 'workspace', label: 'Project Workspace', icon: FolderCode },
     { id: 'assignments', label: 'Assignments & Status', icon: ClipboardCheck },
   ];
 
@@ -1043,6 +1046,9 @@ export default function StudentPortalPage() {
                 />
               </div>
             )}
+
+            {/* 5B. INDEPENDENT PERSONAL CODING WORKSPACE */}
+            {activeTab === 'workspace' && <StudentProjectWorkspace />}
 
             {/* 6. ASSIGNMENTS & ADMISSION STATUS */}
             {activeTab === 'assignments' && (

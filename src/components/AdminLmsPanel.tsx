@@ -17,7 +17,9 @@ import {
   HelpCircle,
   Plus,
   Copy,
+  FolderCode,
 } from 'lucide-react';
+import AdminStudentProjectsSection from './AdminStudentProjectsSection';
 
 interface AdminLmsPanelProps {
   token: string;
@@ -26,7 +28,7 @@ interface AdminLmsPanelProps {
 }
 
 export default function AdminLmsPanel({ token, onAuthExpired, showToast }: AdminLmsPanelProps) {
-  const [subTab, setSubTab] = useState<'lessons' | 'submissions' | 'catalog' | 'quiz'>('lessons');
+  const [subTab, setSubTab] = useState<'lessons' | 'submissions' | 'projects' | 'catalog' | 'quiz'>('lessons');
   const [loading, setLoading] = useState(false);
 
   // Data
@@ -456,6 +458,17 @@ export default function AdminLmsPanel({ token, onAuthExpired, showToast }: Admin
 
         <button
           type="button"
+          onClick={() => setSubTab('projects')}
+          className={`px-4 py-2 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 ${
+            subTab === 'projects' ? 'bg-brand-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <FolderCode className="w-4 h-4" />
+          <span>Student Projects</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setSubTab('catalog')}
           className={`px-4 py-2 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 ${
             subTab === 'catalog' ? 'bg-brand-900 text-white' : 'text-slate-600 hover:bg-slate-100'
@@ -728,6 +741,15 @@ export default function AdminLmsPanel({ token, onAuthExpired, showToast }: Admin
                 ))
               )}
             </div>
+          )}
+
+          {/* 2B. INDEPENDENT STUDENT PROJECTS REVIEW */}
+          {subTab === 'projects' && (
+            <AdminStudentProjectsSection
+              token={token}
+              onAuthExpired={onAuthExpired}
+              showToast={showToast}
+            />
           )}
 
           {/* 3. CATALOG TOGGLES, ANNOUNCEMENTS & WAITLIST */}

@@ -343,6 +343,81 @@ async function handleRequest(request: Request, context: { params: { path: string
         return NextResponse.json({ success: true, message: 'Study note saved.' });
       }
 
+      // 7B. INDEPENDENT STUDENT PROJECTS WORKSPACE (separate from weekly assignments)
+      if (pathParts[1] === 'projects') {
+        const state = await getLmsState();
+        if (!Array.isArray(state.student_projects)) state.student_projects = [];
+
+        if (method === 'GET' && pathParts.length === 2) {
+          const mine = state.student_projects
+            .filter((p) => p.tracking_id === authedTrackingId)
+            .sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
+          return NextResponse.json({ success: true, projects: mine }, { headers: { 'Cache-Control': 'no-store' } });
+        }
+
+        if (method === 'POST' && pathParts.length === 2) {
+          const body = await request.json();
+          const title = String(body.title || 'Untitled Python Project').trim().slice(0, 80) || 'Untitled Python Project';
+          const description = String(body.description || '').trim().slice(0, 400);
+          const code = String(body.code || '');
+          const wantsSubmit = Boolean(body.submit);
+          const now = new Date().toISOString();
+
+          if (body.id) {
+            const projId = Number(body.id);
+            const existing = state.student_projects.find((p) => p.id === projId);
+            if (!existing) {
+              return NextResponse.json({ error: 'Project not found.' }, { status: 404 });
+            }
+            if (existing.tracking_id !== authedTrackingId) {
+              return NextResponse.json({ error: 'Forbidden: Cannot edit another student project.' }, { status: 403 });
+            }
+            existing.title = title;
+            existing.description = description;
+            existing.code = code;
+            existing.updated_at = now;
+            if (wantsSubmit) {
+              existing.status = 'Submitted';
+              existing.submitted_at = now;
+            }
+            await saveLmsState(state);
+            return NextResponse.json({ success: true, project: existing, message: wantsSubmit ? 'Project submitted for instructor review!' : 'Project saved.' });
+          }
+
+          const created = {
+            id: Date.now(),
+            tracking_id: authedTrackingId,
+            student_name: studentAuth.fullName || authedTrackingId,
+            title,
+            description,
+            code,
+            status: (wantsSubmit ? 'Submitted' : 'Draft') as 'Draft' | 'Submitted',
+            instructor_feedback: null,
+            created_at: now,
+            updated_at: now,
+            submitted_at: wantsSubmit ? now : null,
+            reviewed_at: null,
+          };
+          state.student_projects.unshift(created);
+          await saveLmsState(state);
+          return NextResponse.json({ success: true, project: created, message: wantsSubmit ? 'Project submitted for instructor review!' : 'New project created.' });
+        }
+
+        if (method === 'DELETE' && pathParts[2]) {
+          const projId = Number(pathParts[2]);
+          const target = state.student_projects.find((p) => p.id === projId);
+          if (!target) {
+            return NextResponse.json({ error: 'Project not found.' }, { status: 404 });
+          }
+          if (target.tracking_id !== authedTrackingId) {
+            return NextResponse.json({ error: 'Forbidden: Cannot delete another student project.' }, { status: 403 });
+          }
+          state.student_projects = state.student_projects.filter((p) => p.id !== projId);
+          await saveLmsState(state);
+          return NextResponse.json({ success: true, message: 'Project deleted.' });
+        }
+      }
+
       // 8. PYODIDE CODE AUTOSAVE: PUT /api/lms/portal/code/:lessonId
       if (method === 'PUT' && pathParts[1] === 'code' && pathParts.length === 3) {
         const lessonId = Number(pathParts[2]);
@@ -635,6 +710,48 @@ async function handleRequest(request: Request, context: { params: { path: string
           state.quiz_questions = state.quiz_questions.filter((q) => q.id !== qId);
           await saveLmsState(state);
           return NextResponse.json({ success: true, message: 'Quiz question deleted.', questions: state.quiz_questions });
+        }
+      }
+
+      // ADMIN INDEPENDENT STUDENT PROJECTS REVIEW: /api/lms/admin/projects
+      if (pathParts[1] === 'projects') {
+        const state = await getLmsState();
+        if (!Array.isArray(state.student_projects)) state.student_projects = [];
+
+        if (method === 'GET' && pathParts.length === 2) {
+          const sorted = [...state.student_projects].sort((a, b) =>
+            (b.updated_at || '').localeCompare(a.updated_at || '')
+          );
+          return NextResponse.json({ success: true, projects: sorted }, { headers: { 'Cache-Control': 'no-store' } });
+        }
+
+        if (method === 'POST' && pathParts[2] === 'review') {
+          const body = await request.json();
+          const projId = Number(body.project_id);
+          const target = state.student_projects.find((p) => p.id === projId);
+          if (!target) {
+            return NextResponse.json({ error: 'Project not found.' }, { status: 404 });
+          }
+          const validStatuses = ['Reviewed', 'Passed', 'Needs Revision', 'Draft', 'Submitted'];
+          if (body.status && validStatuses.includes(body.status)) {
+            target.status = body.status;
+          }
+          target.instructor_feedback = String(body.instructor_feedback || '').trim();
+          target.reviewed_at = new Date().toISOString();
+          target.updated_at = target.reviewed_at;
+          await saveLmsState(state);
+          return NextResponse.json({ success: true, message: 'Project feedback saved!', project: target });
+        }
+
+        if (method === 'DELETE' && pathParts[2]) {
+          const projId = Number(pathParts[2]);
+          const before = state.student_projects.length;
+          state.student_projects = state.student_projects.filter((p) => p.id !== projId);
+          if (state.student_projects.length === before) {
+            return NextResponse.json({ error: 'Project not found.' }, { status: 404 });
+          }
+          await saveLmsState(state);
+          return NextResponse.json({ success: true, message: 'Student project deleted safely.' });
         }
       }
     }

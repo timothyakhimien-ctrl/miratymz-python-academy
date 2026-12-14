@@ -79,12 +79,28 @@ export interface LmsQuizQuestion {
   topic: string;
 }
 
+export interface StudentProjectRecord {
+  id: number;
+  tracking_id: string;
+  student_name: string;
+  title: string;
+  description: string;
+  code: string;
+  status: 'Draft' | 'Submitted' | 'Reviewed' | 'Passed' | 'Needs Revision';
+  instructor_feedback: string | null;
+  created_at: string;
+  updated_at: string;
+  submitted_at: string | null;
+  reviewed_at: string | null;
+}
+
 export interface LmsState {
   courses: LmsCourse[];
   lessons: LmsLesson[];
   progress: Record<string, Record<number, boolean>>; // tracking_id -> lesson_id -> completed
   notes: Record<string, Record<number, string>>; // tracking_id -> lesson_id -> note content
   submissions: LmsCodeSubmission[];
+  student_projects?: StudentProjectRecord[];
   announcements: LmsAnnouncement[];
   waitlist: LmsWaitlistEntry[];
   quiz_questions?: LmsQuizQuestion[];
