@@ -19,28 +19,60 @@ export default function AuthCallbackPage() {
 
     async function handleCallback() {
       try {
-        const params = new URLSearchParams(window.location.search);
-        const code = params.get('code');
-        const type = params.get('type');
+        const searchParams = new URLSearchParams(window.location.search);
+        const hashParams = new URLSearchParams(
+          window.location.hash.startsWith('#') ? window.location.hash.slice(1) : ''
+        );
+
+        const errDesc =
+          searchParams.get('error_description') ||
+          hashParams.get('error_description') ||
+          searchParams.get('error') ||
+          hashParams.get('error');
+
+        if (errDesc) {
+          throw new Error(decodeURIComponent(errDesc.replace(/\+/g, ' ')));
+        }
+
+        const code = searchParams.get('code');
+        const tokenHash = searchParams.get('token_hash');
+        const type = searchParams.get('type') || hashParams.get('type');
+        const accessToken = hashParams.get('access_token');
+        const refreshToken = hashParams.get('refresh_token');
 
         if (code) {
           const { error } = await supabase!.auth.exchangeCodeForSession(code);
-          if (error) {
-            throw error;
-          }
-        } else {
-          // Wait briefly for detectSessionInUrl to parse hash fragment if present
-          await supabase!.auth.getSession();
+          if (error) throw error;
+        } else if (tokenHash && type) {
+          const otpType = type === 'recovery' ? 'recovery' : type === 'email_change' ? 'email_change' : 'signup';
+          const { error } = await supabase!.auth.verifyOtp({ token_hash: tokenHash, type: otpType });
+          if (error) throw error;
+        } else if (accessToken && refreshToken) {
+          const { error } = await supabase!.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          });
+          if (error) throw error;
         }
 
-        setStatusMsg('Verified! Redirecting to your account...');
+        const { data: sessionData, error: sessionErr } = await supabase!.auth.getSession();
+        if (sessionErr) throw sessionErr;
+        if (!sessionData.session) {
+          throw new Error('Verification link is invalid or has expired. Please request a new link.');
+        }
+
+        setStatusMsg(
+          type === 'recovery'
+            ? 'Verified! Opening password reset...'
+            : 'Email verified! Redirecting to your account...'
+        );
         setTimeout(() => {
           if (type === 'recovery') {
             router.replace('/account?mode=recovery');
           } else {
             router.replace('/account?verified=1');
           }
-        }, 700);
+        }, 650);
       } catch (err: any) {
         setErrorMsg(err.message || 'Verification link is invalid or expired.');
       }
@@ -67,7 +99,7 @@ export default function AuthCallbackPage() {
           </>
         ) : (
           <>
-            {statusMsg.includes('Verified') ? (
+            {statusMsg.includes('Verified') || statusMsg.includes('verified') ? (
               <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
             ) : (
               <Loader2 className="w-10 h-10 text-brand-700 animate-spin mx-auto" />

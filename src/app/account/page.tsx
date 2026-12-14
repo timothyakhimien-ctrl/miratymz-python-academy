@@ -18,6 +18,8 @@ import {
   KeyRound,
   Award,
   Code2,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { getBrowserSupabase } from '@/lib/supabase';
 
@@ -32,10 +34,21 @@ export default function GeneralAccountPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [signupFullName, setSignupFullName] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState('');
   const [authMessage, setAuthMessage] = useState('');
+  const [needsVerificationEmail, setNeedsVerificationEmail] = useState(false);
+  const [resendingEmail, setResendingEmail] = useState(false);
+
+  const getSiteOrigin = () => {
+    if (typeof window !== 'undefined' && window.location.origin) {
+      return window.location.origin;
+    }
+    return process.env.NEXT_PUBLIC_SITE_URL || 'https://miratymz-python-academy.vercel.app';
+  };
 
   // Profile fields
   const [fullName, setFullName] = useState('');
@@ -120,14 +133,30 @@ export default function GeneralAccountPage() {
     };
   }, []);
 
+  const formatAuthError = (err: any, fallback: string) => {
+    const raw = String(err?.message || fallback);
+    const lower = raw.toLowerCase();
+    if (lower.includes('rate limit') || lower.includes('429') || lower.includes('too many requests')) {
+      return 'Email rate limit reached (Supabase default mailer only allows ~2 emails/hour). Configure Custom SMTP in Supabase or wait a few minutes before retrying.';
+    }
+    if (lower.includes('redirect') && lower.includes('not allowed')) {
+      return 'This website URL is not in Supabase Redirect URLs allowlist yet. Add it in Supabase Auth → URL Configuration.';
+    }
+    return raw;
+  };
+
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     const supabase = getBrowserSupabase();
-    if (!supabase) return;
+    if (!supabase) {
+      setAuthError('Authentication service is not configured on this environment.');
+      return;
+    }
 
     setAuthBusy(true);
     setAuthError('');
     setAuthMessage('');
+    setNeedsVerificationEmail(false);
     try {
       const { error } = await supabase.auth.signInWithPassword({
         email: email.trim(),
@@ -136,16 +165,49 @@ export default function GeneralAccountPage() {
       if (error) throw error;
       setAuthMessage('Signed in successfully!');
     } catch (err: any) {
-      setAuthError(err.message || 'Invalid email or password.');
+      const msg = formatAuthError(err, 'Invalid email or password.');
+      if (msg.toLowerCase().includes('email not confirmed')) {
+        setNeedsVerificationEmail(true);
+        setAuthError('Your email is not verified yet. Please check your inbox or resend the verification link below.');
+      } else {
+        setAuthError(msg);
+      }
     } finally {
       setAuthBusy(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    const supabase = getBrowserSupabase();
+    if (!supabase || !email.trim()) {
+      setAuthError('Enter your email address first so we can resend the verification link.');
+      return;
+    }
+    setResendingEmail(true);
+    setAuthError('');
+    setAuthMessage('');
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: email.trim(),
+        options: { emailRedirectTo: `${getSiteOrigin()}/auth/callback` },
+      });
+      if (error) throw error;
+      setAuthMessage('A fresh verification link has been sent! Check your inbox and spam folder.');
+    } catch (err: any) {
+      setAuthError(formatAuthError(err, 'Could not resend verification email right now.'));
+    } finally {
+      setResendingEmail(false);
     }
   };
 
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
     const supabase = getBrowserSupabase();
-    if (!supabase) return;
+    if (!supabase) {
+      setAuthError('Authentication service is not configured on this environment.');
+      return;
+    }
 
     if (!signupFullName.trim() || signupFullName.trim().length < 2) {
       setAuthError('Please enter your full name.');
@@ -160,7 +222,7 @@ export default function GeneralAccountPage() {
     setAuthError('');
     setAuthMessage('');
     try {
-      const redirectTo = `${window.location.origin}/auth/callback`;
+      const redirectTo = `${getSiteOrigin()}/auth/callback`;
       const { data, error } = await supabase.auth.signUp({
         email: email.trim(),
         password,
@@ -178,13 +240,14 @@ export default function GeneralAccountPage() {
       if (data.session) {
         setAuthMessage('Account created and signed in!');
       } else {
+        setNeedsVerificationEmail(true);
         setAuthMessage(
           'Account created! Please check your email inbox (and spam folder) for the verification link before signing in.'
         );
         setMode('signin');
       }
     } catch (err: any) {
-      setAuthError(err.message || 'Could not create account.');
+      setAuthError(formatAuthError(err, 'Could not create account.'));
     } finally {
       setAuthBusy(false);
     }
@@ -193,18 +256,21 @@ export default function GeneralAccountPage() {
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     const supabase = getBrowserSupabase();
-    if (!supabase) return;
+    if (!supabase) {
+      setAuthError('Authentication service is not configured on this environment.');
+      return;
+    }
 
     setAuthBusy(true);
     setAuthError('');
     setAuthMessage('');
     try {
-      const redirectTo = `${window.location.origin}/auth/callback?type=recovery`;
+      const redirectTo = `${getSiteOrigin()}/auth/callback?type=recovery`;
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo });
       if (error) throw error;
       setAuthMessage('Password reset instructions have been sent to your email address.');
     } catch (err: any) {
-      setAuthError(err.message || 'Could not send password reset email.');
+      setAuthError(formatAuthError(err, 'Could not send password reset email.'));
     } finally {
       setAuthBusy(false);
     }
@@ -323,14 +389,24 @@ export default function GeneralAccountPage() {
           <form onSubmit={handleUpdatePassword} className="space-y-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">New Password (min 6 chars)</label>
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-              />
+              <div className="relative">
+                <input
+                  type={showNewPassword ? 'text' : 'password'}
+                  required
+                  minLength={6}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowNewPassword((p) => !p)}
+                  aria-label={showNewPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700"
+                >
+                  {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
             <button
               type="submit"
@@ -584,16 +660,40 @@ export default function GeneralAccountPage() {
         </div>
 
         {authMessage && (
-          <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-bold flex items-start gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-            <span>{authMessage}</span>
+          <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-bold space-y-2">
+            <div className="flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              <span>{authMessage}</span>
+            </div>
+            {needsVerificationEmail && mode === 'signin' && (
+              <button
+                type="button"
+                disabled={resendingEmail}
+                onClick={handleResendVerification}
+                className="text-emerald-950 underline font-black hover:text-emerald-700 disabled:opacity-50"
+              >
+                {resendingEmail ? 'Resending verification email...' : 'Didn’t receive it? Resend Verification Email →'}
+              </button>
+            )}
           </div>
         )}
 
         {authError && (
-          <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-semibold flex items-start gap-2">
-            <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-            <span>{authError}</span>
+          <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-semibold space-y-2">
+            <div className="flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+              <span>{authError}</span>
+            </div>
+            {needsVerificationEmail && (
+              <button
+                type="button"
+                disabled={resendingEmail}
+                onClick={handleResendVerification}
+                className="text-brand-800 underline font-black hover:text-brand-950 disabled:opacity-50"
+              >
+                {resendingEmail ? 'Resending verification email...' : 'Resend Verification Email →'}
+              </button>
+            )}
           </div>
         )}
 
@@ -682,14 +782,22 @@ export default function GeneralAccountPage() {
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   required
                   minLength={6}
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((p) => !p)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
             </div>
 

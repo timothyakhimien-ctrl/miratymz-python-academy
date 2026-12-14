@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { verifyAdminRequest } from '@/lib/adminAuth';
+import { getLmsState } from '@/lib/lmsStore';
 import {
   getGrowthState,
   saveGrowthState,
@@ -108,24 +109,83 @@ async function handleRequest(request: Request, context: { params: { path: string
       if (method === 'POST') {
         const body = await request.json();
         const playerName = String(body.player_name || 'Python Challenger').trim().slice(0, 32) || 'Python Challenger';
-        const score = Math.max(0, Number(body.score) || 0);
-        const totalPoints = Math.max(1, Number(body.total_points) || 50);
-        const percent = Math.min(100, Math.max(0, Math.round((score / totalPoints) * 100)));
+        const userId = body.user_id ? String(body.user_id).trim().slice(0, 80) : undefined;
+        const submittedAnswers: Array<{ id: number; picked: number }> = Array.isArray(body.submitted_answers)
+          ? body.submitted_answers
+          : [];
+
+        if (submittedAnswers.length === 0) {
+          return NextResponse.json(
+            { error: 'Quiz answers are required for verified leaderboard scoring.' },
+            { status: 400 }
+          );
+        }
+
+        // Server-side answer grading against the canonical quiz bank (prevents score spoofing)
+        const lmsState = await getLmsState();
+        const questionMap = new Map((lmsState.quiz_questions || []).map((q) => [q.id, q]));
+        const seenQids = new Set<number>();
+        let score = 0;
+        let totalPoints = 0;
+        let correctCount = 0;
+        let totalQuestions = 0;
+
+        for (const ans of submittedAnswers.slice(0, 50)) {
+          const qid = Number(ans?.id);
+          const picked = Number(ans?.picked);
+          if (!Number.isFinite(qid) || seenQids.has(qid)) continue;
+          const q = questionMap.get(qid);
+          if (!q) continue;
+          seenQids.add(qid);
+          totalQuestions += 1;
+          const pts = Math.max(1, Number(q.points) || 10);
+          totalPoints += pts;
+          if (picked === q.correct_index) {
+            score += pts;
+            correctCount += 1;
+          }
+        }
+
+        if (totalQuestions === 0) {
+          return NextResponse.json(
+            { error: 'No valid quiz questions found in submission.' },
+            { status: 400 }
+          );
+        }
+
+        const percent = Math.min(100, Math.max(0, Math.round((score / Math.max(1, totalPoints)) * 100)));
+        const identityKey = userId || `name:${playerName.toLowerCase()}`;
 
         const entries = await withGrowthLock(async () => {
           const state = await getGrowthState();
           const targetList = isWeekly ? state.weekly_leaderboard : state.daily_leaderboard;
-          targetList.unshift({
-            id: `${periodKey}-${Date.now()}`,
+          const existingIdx = targetList.findIndex(
+            (e) =>
+              e.date_key === periodKey &&
+              (e.user_id ? e.user_id === userId : `name:${e.player_name.toLowerCase()}` === identityKey)
+          );
+
+          const nextEntry = {
+            id: `${periodKey}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             date_key: periodKey,
+            user_id: userId,
             player_name: playerName,
             score,
             total_points: totalPoints,
             percent,
-            correct_count: Math.max(0, Number(body.correct_count) || 0),
-            total_questions: Math.max(1, Number(body.total_questions) || 5),
+            correct_count: correctCount,
+            total_questions: totalQuestions,
             created_at: new Date().toISOString(),
-          });
+          };
+
+          if (existingIdx >= 0) {
+            if (score >= targetList[existingIdx].score) {
+              targetList[existingIdx] = nextEntry;
+            }
+          } else {
+            targetList.unshift(nextEntry);
+          }
+
           if (targetList.length > 150) {
             if (isWeekly) state.weekly_leaderboard = targetList.slice(0, 150);
             else state.daily_leaderboard = targetList.slice(0, 150);
@@ -134,7 +194,7 @@ async function handleRequest(request: Request, context: { params: { path: string
           return (isWeekly ? state.weekly_leaderboard : state.daily_leaderboard)
             .filter((e) => e.date_key === periodKey)
             .sort((a, b) => b.score - a.score || b.percent - a.percent)
-            .slice(0, 15);
+            .slice(0, 25);
         });
 
         return NextResponse.json({ success: true, date_key: periodKey, leaderboard: entries });

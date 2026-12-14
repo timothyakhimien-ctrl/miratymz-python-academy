@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { Terminal, ShieldCheck, Mail, Phone, MapPin, MessageCircle, Flame, Clock, Menu, X, FileText, ChevronDown, Code2, User as UserIcon } from 'lucide-react';
@@ -24,7 +24,26 @@ export default function SiteShell({
   const isPortalRoute = pathname?.startsWith('/portal');
   const [isPortalSignedIn, setIsPortalSignedIn] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [resourcesOpen, setResourcesOpen] = useState(false);
+  const resourcesRef = useRef<HTMLDivElement | null>(null);
   const [generalUser, setGeneralUser] = useState<{ email: string; name: string } | null>(null);
+
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (resourcesRef.current && !resourcesRef.current.contains(e.target as Node)) {
+        setResourcesOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setResourcesOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, []);
   const [ambassadorModalOpen, setAmbassadorModalOpen] = useState(false);
   const [journeyNudge, setJourneyNudge] = useState<{ text: string; href: string; cta: string } | null>(null);
 
@@ -52,6 +71,7 @@ export default function SiteShell({
   // Close mobile menu on route change, sync portal auth, track referral & page_view, and compute smart nudge
   useEffect(() => {
     setMobileMenuOpen(false);
+    setResourcesOpen(false);
     if (typeof window === 'undefined') return;
     setIsPortalSignedIn(Boolean(localStorage.getItem('miratymz_portal_student')));
 
@@ -254,11 +274,43 @@ export default function SiteShell({
         )}
       </div>
 
-      {/* Navigation Header */}
-      <header className="sticky top-0 z-50 w-full bg-white/95 backdrop-blur-md border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 min-w-0">
-          {/* Logo with Seasonal Christmas Cap (through Dec 30) */}
-          <Link href="/" className="flex items-center gap-2 sm:gap-2.5 group min-w-0">
+      {/* Navigation Header — Option A Clean Modern Academy Layout */}
+      <header className="sticky top-0 z-50 w-full bg-white/95 backdrop-blur-md border-b border-slate-200/90">
+        {/* Subtle Secondary Utility Row (Desktop only) */}
+        <div className="hidden lg:block bg-slate-50/90 border-b border-slate-200/70">
+          <div className="max-w-7xl mx-auto px-6 lg:px-8 h-9 flex items-center justify-end gap-5 text-xs font-medium text-slate-600">
+            <a
+              href={whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 hover:text-emerald-700 transition whitespace-nowrap"
+              title="Chat with Admissions on WhatsApp"
+            >
+              <img src="/images/whatsapp-official.svg" alt="WhatsApp" className="w-3.5 h-3.5 shrink-0" />
+              <span>WhatsApp</span>
+            </a>
+            <Link
+              href="/status"
+              className="inline-flex items-center gap-1.5 hover:text-brand-700 transition whitespace-nowrap"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-brand-600 shrink-0" />
+              <span>Check Status</span>
+            </Link>
+            <Link
+              href="/account"
+              className="inline-flex items-center gap-1.5 hover:text-brand-800 font-semibold text-slate-700 transition whitespace-nowrap"
+              title={generalUser ? `Signed in as ${generalUser.email}` : 'Sign in or create a free account'}
+            >
+              <UserIcon className="w-3.5 h-3.5 text-brand-700 shrink-0" />
+              <span className="max-w-[140px] truncate">{generalUser ? generalUser.name : 'Sign In'}</span>
+            </Link>
+          </div>
+        </div>
+
+        {/* Main Header Row */}
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 min-w-0">
+          {/* Left: Official Logo & Academy Name */}
+          <Link href="/" className="flex items-center gap-2.5 group min-w-0">
             <div className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-visible shrink-0">
               {isChristmasPeriod() && (
                 <SantaCapIcon className="w-6 h-6 absolute -top-3 -right-2 rotate-12 pointer-events-none drop-shadow z-10" />
@@ -266,85 +318,104 @@ export default function SiteShell({
               <img
                 src="/images/miratymz-logo.jpg"
                 alt="MiraTymz Programming Academy Logo"
-                className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-cover border border-brand-700/50 shadow-md group-hover:scale-105 transition"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-cover border border-brand-700/40 shadow-sm group-hover:scale-105 transition"
               />
             </div>
             <div className="flex flex-col min-w-0">
-              <span className="font-extrabold text-sm sm:text-base xl:text-lg tracking-tight text-slate-900 leading-none truncate">
+              <span className="font-bold text-sm sm:text-lg tracking-tight text-slate-900 leading-none truncate">
                 MiraTymz
               </span>
-              <span className="text-[8px] sm:text-[9px] xl:text-[10px] uppercase font-bold tracking-wider text-brand-700 truncate mt-0.5">
+              <span className="text-[9px] sm:text-[10px] uppercase font-semibold tracking-wider text-brand-700 truncate mt-0.5">
                 Programming Academy
               </span>
             </div>
           </Link>
 
-          {/* Desktop Nav (concise spacing so 1024px–1280px never overflows horizontally) */}
-          <nav className="hidden lg:flex items-center gap-3 xl:gap-4 text-[12px] xl:text-[13px] font-semibold text-slate-600 whitespace-nowrap min-w-0">
-            <Link href="/courses" className="hover:text-brand-700 transition font-bold text-brand-800">
+          {/* Center: Clean Desktop Navigation + Resources Dropdown */}
+          <nav className="hidden lg:flex items-center gap-7 text-sm font-medium text-slate-600 whitespace-nowrap">
+            <Link href="/courses" className="hover:text-brand-800 transition">
               Courses
             </Link>
-            <Link href="/quiz" className="hover:text-gold-600 transition font-bold text-amber-700">
+            <Link href="/quiz" className="hover:text-brand-800 transition">
               Python Quiz
             </Link>
-            <Link href="/#curriculum" className="hover:text-brand-700 transition">
+            <Link href="/#curriculum" className="hover:text-brand-800 transition">
               Curriculum
             </Link>
-            <Link href="/#revision-videos" className="hidden xl:inline hover:text-brand-700 transition">
-              Recordings
-            </Link>
-            <Link href="/#pricing" className="hover:text-brand-700 transition">
-              Fees
-            </Link>
-            <Link href="/ambassador" className="hover:text-emerald-700 transition font-bold text-emerald-700">
-              Ambassadors
-            </Link>
-            <Link
-              href="/portal"
-              className="hover:text-emerald-700 transition font-extrabold text-emerald-800 inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-xl"
-            >
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600" />
-              </span>
-              <span>Student Portal</span>
-            </Link>
-            <Link href="/#faq" className="hidden 2xl:inline hover:text-brand-700 transition">
-              FAQ
-            </Link>
+
+            <div ref={resourcesRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setResourcesOpen((o) => !o)}
+                aria-expanded={resourcesOpen}
+                aria-haspopup="menu"
+                className="inline-flex items-center gap-1 hover:text-brand-800 transition py-2"
+              >
+                <span>Resources</span>
+                <ChevronDown
+                  className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
+                    resourcesOpen ? 'rotate-180 text-brand-700' : ''
+                  }`}
+                />
+              </button>
+
+              {resourcesOpen && (
+                <div
+                  role="menu"
+                  className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-56 rounded-2xl bg-white border border-slate-200 shadow-xl py-2 z-50 animate-in fade-in slide-in-from-top-1 duration-150"
+                >
+                  <Link
+                    role="menuitem"
+                    href="/#revision-videos"
+                    onClick={() => setResourcesOpen(false)}
+                    className="block px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 hover:text-brand-800 transition"
+                  >
+                    Class Recordings
+                  </Link>
+                  <Link
+                    role="menuitem"
+                    href="/#pricing"
+                    onClick={() => setResourcesOpen(false)}
+                    className="block px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 hover:text-brand-800 transition"
+                  >
+                    Fees &amp; Offers
+                  </Link>
+                  <Link
+                    role="menuitem"
+                    href="/ambassador"
+                    onClick={() => setResourcesOpen(false)}
+                    className="block px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 hover:text-brand-800 transition"
+                  >
+                    Ambassadors
+                  </Link>
+                  <div className="my-1.5 border-t border-slate-100" />
+                  <Link
+                    role="menuitem"
+                    href="/portal"
+                    onClick={() => setResourcesOpen(false)}
+                    className="flex items-center justify-between px-4 py-2.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-50 transition"
+                  >
+                    <span>Student Portal</span>
+                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  </Link>
+                  <Link
+                    role="menuitem"
+                    href="/#faq"
+                    onClick={() => setResourcesOpen(false)}
+                    className="block px-4 py-2 text-xs text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition"
+                  >
+                    FAQ &amp; Help
+                  </Link>
+                </div>
+              )}
+            </div>
           </nav>
 
-          {/* CTA Buttons */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <a
-              href={whatsappUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hidden xl:inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-2 rounded-xl transition whitespace-nowrap"
-              title="Chat with Admissions Director"
-            >
-              <img src="/images/whatsapp-official.svg" alt="WhatsApp" className="w-3.5 h-3.5 shrink-0" />
-              <span>WhatsApp DM</span>
-            </a>
-
-            <Link
-              href="/status"
-              className="hidden sm:flex text-xs sm:text-sm font-semibold px-3 py-2 rounded-lg text-slate-700 hover:text-brand-700 hover:bg-slate-100 transition items-center gap-1.5"
-            >
-              <ShieldCheck className="w-4 h-4 text-brand-600 shrink-0" />
-              <span>Check Status</span>
-            </Link>
-            <Link
-              href="/account"
-              className="hidden sm:flex text-xs font-bold px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 transition items-center gap-1.5 whitespace-nowrap"
-              title={generalUser ? `Signed in as ${generalUser.email}` : 'Sign in or create a general account'}
-            >
-              <UserIcon className="w-3.5 h-3.5 text-brand-700 shrink-0" />
-              <span className="max-w-[90px] truncate">{generalUser ? generalUser.name : 'Sign In'}</span>
-            </Link>
+          {/* Right: Primary Highlighted CTA + Mobile Menu Trigger */}
+          <div className="flex items-center gap-2 shrink-0">
             <Link
               href="/register"
-              className="bg-brand-800 hover:bg-brand-900 text-white text-xs sm:text-sm font-bold px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl shadow-sm hover:shadow transition flex items-center gap-1.5 whitespace-nowrap"
+              className="bg-brand-800 hover:bg-brand-900 text-white text-xs sm:text-sm font-semibold px-4 sm:px-5 py-2 sm:py-2.5 rounded-xl shadow-sm hover:shadow transition inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <span>Enroll Now</span>
               <span className="hidden sm:inline">&rarr;</span>
