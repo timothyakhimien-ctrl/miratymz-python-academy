@@ -1,6 +1,8 @@
 'use client';
 
-import React, { useRef, useMemo } from 'react';
+import React, { useRef, useMemo, useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { Maximize2, Minimize2, Code2 } from 'lucide-react';
 
 interface PythonCodeEditorProps {
   value: string;
@@ -8,6 +10,9 @@ interface PythonCodeEditorProps {
   rows?: number;
   placeholder?: string;
   ariaLabel?: string;
+  title?: string;
+  allowExpand?: boolean;
+  onPasteCapture?: (e: React.ClipboardEvent<HTMLTextAreaElement>) => void;
 }
 
 const KEYWORDS = new Set([
@@ -25,7 +30,6 @@ const BUILTINS = new Set([
 
 function highlightPythonLine(line: string, lineIdx: number): React.ReactNode {
   const tokens: React.ReactNode[] = [];
-  // Regex matches: comments | f/r/b-prefixed or regular strings | numbers | identifiers | operators/whitespace
   const tokenRegex =
     /(#.*$)|([fFrRbB]?(?:"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'))|(\b\d+(?:\.\d+)?\b)|(\b[A-Za-z_][A-Za-z0-9_]*\b)|(\s+|[^\sA-Za-z0-9_#"']+)/g;
 
@@ -37,10 +41,11 @@ function highlightPythonLine(line: string, lineIdx: number): React.ReactNode {
     if (match.index > lastIdx) {
       tokens.push(line.slice(lastIdx, match.index));
     }
-    const [full, comment, str, num, ident, other] = match;
+    const [, comment, str, num, ident, other] = match;
+    // Keep uniform font-weight & non-italic metrics so <pre> matches <textarea> 1:1 with zero cursor drift
     if (comment) {
       tokens.push(
-        <span key={`${lineIdx}-${k++}`} className="text-slate-400 italic">
+        <span key={`${lineIdx}-${k++}`} className="text-slate-400">
           {comment}
         </span>
       );
@@ -59,7 +64,7 @@ function highlightPythonLine(line: string, lineIdx: number): React.ReactNode {
     } else if (ident) {
       if (KEYWORDS.has(ident)) {
         tokens.push(
-          <span key={`${lineIdx}-${k++}`} className="text-purple-400 font-semibold">
+          <span key={`${lineIdx}-${k++}`} className="text-purple-400">
             {ident}
           </span>
         );
@@ -94,22 +99,83 @@ function highlightPythonLine(line: string, lineIdx: number): React.ReactNode {
   return tokens.length > 0 ? tokens : '\u00A0';
 }
 
+const SHARED_CODE_STYLE: React.CSSProperties = {
+  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
+  fontVariantLigatures: 'none',
+  letterSpacing: '0px',
+  tabSize: 4,
+  lineHeight: '22px',
+  WebkitFontSmoothing: 'antialiased',
+};
+
 export default function PythonCodeEditor({
   value,
   onChange,
   rows = 10,
   placeholder = '# Write your Python code here...',
   ariaLabel = 'Python Code Editor',
+  title = 'Python Editor',
+  allowExpand = true,
+  onPasteCapture,
 }: PythonCodeEditorProps) {
   const preRef = useRef<HTMLPreElement>(null);
+  const gutterRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [expanded, setExpanded] = useState(false);
 
   const lines = useMemo(() => value.split('\n'), [value]);
 
+  // Preserve cursor position & scroll offset across expand/collapse
+  const toggleExpand = () => {
+    const ta = textareaRef.current;
+    const selStart = ta?.selectionStart ?? 0;
+    const selEnd = ta?.selectionEnd ?? 0;
+    const st = ta?.scrollTop ?? 0;
+    const sl = ta?.scrollLeft ?? 0;
+
+    setExpanded((prev) => !prev);
+    requestAnimationFrame(() => {
+      const nextTa = textareaRef.current;
+      if (nextTa) {
+        nextTa.focus();
+        try {
+          nextTa.setSelectionRange(selStart, selEnd);
+        } catch {}
+        nextTa.scrollTop = st;
+        nextTa.scrollLeft = sl;
+        if (preRef.current) {
+          preRef.current.scrollTop = st;
+          preRef.current.scrollLeft = sl;
+        }
+        if (gutterRef.current) {
+          gutterRef.current.scrollTop = st;
+        }
+      }
+    });
+  };
+
+  useEffect(() => {
+    if (!expanded) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setExpanded(false);
+    };
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = '';
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [expanded]);
+
   const handleScroll = () => {
-    if (preRef.current && textareaRef.current) {
-      preRef.current.scrollTop = textareaRef.current.scrollTop;
-      preRef.current.scrollLeft = textareaRef.current.scrollLeft;
+    const ta = textareaRef.current;
+    if (!ta) return;
+    if (preRef.current) {
+      preRef.current.scrollTop = ta.scrollTop;
+      preRef.current.scrollLeft = ta.scrollLeft;
+    }
+    if (gutterRef.current) {
+      gutterRef.current.scrollTop = ta.scrollTop;
     }
   };
 
@@ -127,55 +193,110 @@ export default function PythonCodeEditor({
     }
   };
 
-  const minHeightPx = Math.max(rows * 22 + 24, 180);
+  const minHeightPx = expanded ? 460 : Math.max(rows * 22 + 24, 180);
 
-  return (
+  const editorBox = (
     <div
-      className="relative flex rounded-xl border border-slate-800 bg-slate-950 overflow-hidden font-mono text-xs sm:text-[13px] leading-[22px] focus-within:ring-2 focus-within:ring-emerald-500"
-      style={{ minHeight: `${minHeightPx}px` }}
+      className={`flex flex-col rounded-xl border border-slate-800 bg-slate-950 overflow-hidden focus-within:ring-2 focus-within:ring-emerald-500 ${
+        expanded ? 'w-full max-w-6xl h-[88vh] shadow-2xl border-emerald-500/50' : ''
+      }`}
     >
-      {/* Line numbers gutter */}
-      <div
-        aria-hidden="true"
-        className="select-none bg-slate-900/90 text-slate-600 text-right py-3 px-2.5 border-r border-slate-800/80 shrink-0 min-w-[38px]"
-      >
-        {lines.map((_, idx) => (
-          <div key={idx} className="leading-[22px]">
-            {idx + 1}
-          </div>
-        ))}
-      </div>
+      {allowExpand && (
+        <div className="bg-slate-900/95 border-b border-slate-800 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] shrink-0">
+          <span className="inline-flex items-center gap-1.5 font-mono text-slate-400 truncate">
+            <Code2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <span className="truncate">{title}</span>
+          </span>
+          <button
+            type="button"
+            onClick={toggleExpand}
+            title={expanded ? 'Collapse Editor (Esc)' : 'Expand Editor Fullscreen'}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-gold-400 font-bold transition shrink-0"
+          >
+            {expanded ? (
+              <>
+                <Minimize2 className="w-3.5 h-3.5" />
+                <span>Collapse</span>
+              </>
+            ) : (
+              <>
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>Expand</span>
+              </>
+            )}
+          </button>
+        </div>
+      )}
 
-      {/* Overlay Container */}
-      <div className="relative flex-1 min-w-0 overflow-hidden">
-        <pre
-          ref={preRef}
+      <div
+        className={`relative flex flex-1 min-w-0 font-mono text-xs sm:text-[13px] leading-[22px] overflow-hidden`}
+        style={{ minHeight: `${minHeightPx}px`, height: expanded ? '100%' : `${minHeightPx}px` }}
+      >
+        {/* Synchronized Line Numbers Gutter */}
+        <div
+          ref={gutterRef}
           aria-hidden="true"
-          className="pointer-events-none m-0 p-3 font-mono text-xs sm:text-[13px] leading-[22px] whitespace-pre overflow-hidden text-slate-100"
+          style={SHARED_CODE_STYLE}
+          className="select-none bg-slate-900/90 text-slate-600 text-right py-3 px-2.5 border-r border-slate-800/80 shrink-0 min-w-[40px] overflow-hidden"
         >
-          {lines.map((line, idx) => (
-            <div key={idx} className="leading-[22px]">
-              {highlightPythonLine(line, idx)}
+          {lines.map((_, idx) => (
+            <div key={idx} className="leading-[22px] min-h-[22px]">
+              {idx + 1}
             </div>
           ))}
-        </pre>
+        </div>
 
-        <textarea
-          ref={textareaRef}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          onScroll={handleScroll}
-          onKeyDown={handleKeyDown}
-          rows={rows}
-          spellCheck={false}
-          autoCapitalize="off"
-          autoComplete="off"
-          autoCorrect="off"
-          aria-label={ariaLabel}
-          placeholder={placeholder}
-          className="absolute inset-0 w-full h-full m-0 p-3 font-mono text-xs sm:text-[13px] leading-[22px] bg-transparent text-transparent caret-gold-400 resize-none focus:outline-none whitespace-pre overflow-auto selection:bg-emerald-500/30"
-        />
+        {/* Synchronized Overlay Container */}
+        <div className="relative flex-1 min-w-0 overflow-hidden">
+          <pre
+            ref={preRef}
+            aria-hidden="true"
+            style={{ ...SHARED_CODE_STYLE, paddingRight: '24px' }}
+            className="pointer-events-none m-0 p-3 font-mono text-xs sm:text-[13px] whitespace-pre overflow-hidden text-slate-100 h-full w-full"
+          >
+            {lines.map((line, idx) => (
+              <div key={idx} className="leading-[22px] min-h-[22px]">
+                {highlightPythonLine(line, idx)}
+              </div>
+            ))}
+          </pre>
+
+          <textarea
+            ref={textareaRef}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            onScroll={handleScroll}
+            onKeyDown={handleKeyDown}
+            onPaste={onPasteCapture}
+            rows={rows}
+            wrap="off"
+            spellCheck={false}
+            autoCapitalize="off"
+            autoComplete="off"
+            autoCorrect="off"
+            aria-label={ariaLabel}
+            placeholder={placeholder}
+            style={{ ...SHARED_CODE_STYLE, paddingRight: '24px', scrollbarGutter: 'stable' }}
+            className="absolute inset-0 w-full h-full m-0 p-3 font-mono text-xs sm:text-[13px] bg-transparent text-transparent caret-gold-400 resize-none focus:outline-none whitespace-pre overflow-auto selection:bg-emerald-500/35"
+          />
+        </div>
       </div>
     </div>
   );
+
+  if (expanded && typeof document !== 'undefined') {
+    return createPortal(
+      <div
+        className="fixed inset-0 z-[9995] bg-slate-950/90 backdrop-blur-sm p-3 sm:p-6 flex items-center justify-center"
+        onClick={() => setExpanded(false)}
+      >
+        <div className="w-full max-w-6xl" onClick={(e) => e.stopPropagation()}>
+          {editorBox}
+        </div>
+      </div>,
+      document.body
+    );
+  }
+
+  return editorBox;
 }

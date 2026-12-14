@@ -19,7 +19,11 @@ import {
   Code2,
   Trophy,
   ArrowLeft,
+  Coins,
+  Lightbulb,
+  Eye,
 } from 'lucide-react';
+import { getBrowserSupabase } from '@/lib/supabase';
 import PythonCodeEditor from '@/components/PythonCodeEditor';
 import {
   ARENA_TASKS,
@@ -61,7 +65,61 @@ export default function CodingArenaPage() {
   const [score, setScore] = useState<ArenaQualityBreakdown | null>(null);
   const [copiedDuel, setCopiedDuel] = useState(false);
 
+  // Credits, Hints, Leaderboard & Effort Signals
+  const [playerId, setPlayerId] = useState<string>('guest');
+  const [playerName, setPlayerName] = useState<string>('Python Challenger');
+  const [credits, setCredits] = useState<number>(40);
+  const [unlockedReveals, setUnlockedReveals] = useState<Record<string, ('hint' | 'partial' | 'solution')[]>>({});
+  const [arenaLeaderboard, setArenaLeaderboard] = useState<any[]>([]);
+  const [unlockNotice, setUnlockNotice] = useState<string>('');
+  const [unlockError, setUnlockError] = useState<string>('');
+  const [pasteCount, setPasteCount] = useState<number>(0);
+  const [execCount, setExecCount] = useState<number>(0);
+
   const pyodideRef = useRef<any>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let pid = localStorage.getItem('miratymz_arena_pid');
+    if (!pid) {
+      pid = `anon-${Math.random().toString(36).slice(2, 10)}`;
+      localStorage.setItem('miratymz_arena_pid', pid);
+    }
+    const savedName = localStorage.getItem('miratymz_quiz_player') || 'Python Challenger';
+    setPlayerId(pid);
+    setPlayerName(savedName);
+
+    const supabase = getBrowserSupabase();
+    if (supabase) {
+      supabase.auth.getSession().then(({ data }) => {
+        const u = data.session?.user;
+        if (u) {
+          setPlayerId(u.id);
+          setPlayerName(
+            String(u.user_metadata?.display_name || u.user_metadata?.full_name || u.email?.split('@')[0] || savedName)
+          );
+        }
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!playerId) return;
+    fetch(`/api/growth/arena/state?player_id=${encodeURIComponent(playerId)}&task_id=${encodeURIComponent(selectedTask.id)}`, {
+      cache: 'no-store',
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.profile) {
+          setCredits(Number(d.profile.credits ?? 40));
+          setUnlockedReveals(d.profile.unlocked_reveals || {});
+        }
+        if (Array.isArray(d.leaderboard)) {
+          setArenaLeaderboard(d.leaderboard);
+        }
+      })
+      .catch(() => {});
+  }, [playerId, selectedTask.id]);
 
   // Parse ?task=...&target=... from shared Duel links
   useEffect(() => {
@@ -138,6 +196,10 @@ export default function CodingArenaPage() {
     setCode(task.starterCode);
     setElapsedSec(0);
     setTabSwitches(0);
+    setPasteCount(0);
+    setExecCount(0);
+    setUnlockNotice('');
+    setUnlockError('');
     setResults(null);
     setScore(null);
     setRunError('');
@@ -147,6 +209,10 @@ export default function CodingArenaPage() {
   const handleStartRound = () => {
     setElapsedSec(0);
     setTabSwitches(0);
+    setPasteCount(0);
+    setExecCount(0);
+    setUnlockNotice('');
+    setUnlockError('');
     setResults(null);
     setScore(null);
     setRunError('');
@@ -188,14 +254,70 @@ export default function CodingArenaPage() {
 
       const execMs = Math.round(performance.now() - t0);
       const passedCount = testResults.filter((r) => r.passed).length;
+      const computed = computeArenaScore(passedCount, testResults.length, execMs, code);
       setResults(testResults);
-      setScore(computeArenaScore(passedCount, testResults.length, execMs, code));
+      setScore(computed);
+      setExecCount((c) => c + 1);
+
+      // Submit to server-validated Arena leaderboard & credit reward API
+      try {
+        const subRes = await fetch('/api/growth/arena/submit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            player_id: playerId,
+            player_name: playerName,
+            task_id: selectedTask.id,
+            score: computed.totalPts,
+            time_sec: Math.max(1, elapsedSec || 15),
+            passed_count: passedCount,
+            total_count: testResults.length,
+            exec_count: execCount + 1,
+          }),
+        });
+        const subData = await subRes.json();
+        if (subRes.ok && subData.profile) {
+          setCredits(Number(subData.profile.credits ?? credits));
+          if (Array.isArray(subData.leaderboard)) setArenaLeaderboard(subData.leaderboard);
+          if (subData.creditsEarned > 0) {
+            setUnlockNotice(`+${subData.creditsEarned} Arena Credits earned for solving ${selectedTask.title}!`);
+          }
+        }
+      } catch {}
     } catch (err: any) {
       setRunError(err?.message ? String(err.message).split('\n').slice(-3).join('\n') : 'Syntax or runtime error.');
     } finally {
       setRunning(false);
     }
   };
+
+  const handleUnlockReveal = async (tier: 'hint' | 'partial' | 'solution') => {
+    setUnlockError('');
+    setUnlockNotice('');
+    try {
+      const res = await fetch('/api/growth/arena/unlock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ player_id: playerId, task_id: selectedTask.id, tier }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setUnlockError(data.error || 'Could not unlock.');
+        return;
+      }
+      if (data.profile) {
+        setCredits(Number(data.profile.credits ?? credits));
+        setUnlockedReveals(data.profile.unlocked_reveals || {});
+      }
+      if (tier === 'solution') {
+        setUnlockNotice('Full reference solution unlocked (assisted runs cap leaderboard score at 65).');
+      }
+    } catch {
+      setUnlockError('Network error while unlocking hint.');
+    }
+  };
+
+  const taskReveals = unlockedReveals[selectedTask.id] || [];
 
   const handleCopyDuelLink = async () => {
     if (typeof window === 'undefined') return;
@@ -238,7 +360,11 @@ export default function CodingArenaPage() {
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="px-3.5 py-2.5 rounded-xl bg-slate-900 border border-gold-500/40 text-gold-300 text-xs font-black inline-flex items-center gap-1.5">
+              <Coins className="w-4 h-4 text-gold-400" />
+              <span>{credits} Credits</span>
+            </div>
             <button
               type="button"
               onClick={() => setMode('solo')}
@@ -402,8 +528,87 @@ export default function CodingArenaPage() {
                   Fair Play &amp; Browser Limitations
                 </div>
                 <p>
-                  Tab switches detected this round: <strong>{tabSwitches}</strong>. Note that websites cannot detect external devices or second screens — focus on honest practice.
+                  Tab switches: <strong>{tabSwitches}</strong> &bull; Large pastes: <strong>{pasteCount}</strong> &bull; Runs: <strong>{execCount}</strong>. Websites cannot detect external devices — focus on genuine problem-solving.
                 </p>
+              </div>
+
+              {/* Server-Validated Hints, Partial Reveal & Solution Economy */}
+              <div className="bg-slate-950 text-white rounded-2xl p-4 space-y-3 border border-slate-800">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-black text-gold-300 inline-flex items-center gap-1.5">
+                    <Lightbulb className="w-4 h-4" />
+                    Need Help? Spend Arena Credits
+                  </span>
+                  <span className="font-mono text-emerald-300 font-bold">{credits} cr</span>
+                </div>
+
+                {unlockError && <div className="text-[11px] text-red-300 font-semibold">{unlockError}</div>}
+                {unlockNotice && <div className="text-[11px] text-emerald-300 font-semibold">{unlockNotice}</div>}
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleUnlockReveal('hint')}
+                    className="text-[11px] font-bold px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200"
+                  >
+                    {taskReveals.includes('hint') ? '✓ Hint Unlocked' : 'Hint (10 cr)'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleUnlockReveal('partial')}
+                    className="text-[11px] font-bold px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300"
+                  >
+                    {taskReveals.includes('partial') ? '✓ Skeleton Unlocked' : 'Partial Reveal (20 cr)'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleUnlockReveal('solution')}
+                    className="text-[11px] font-bold px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 inline-flex items-center gap-1"
+                  >
+                    <Eye className="w-3 h-3" />
+                    {taskReveals.includes('solution') ? '✓ Solution Unlocked' : 'Solution (35 cr)'}
+                  </button>
+                </div>
+
+                {taskReveals.includes('hint') && (
+                  <div className="text-xs text-slate-200 bg-slate-900 border border-slate-800 rounded-xl p-3">
+                    <strong className="text-gold-400">Hint:</strong> {selectedTask.hint}
+                  </div>
+                )}
+                {taskReveals.includes('partial') && (
+                  <pre className="text-[11px] font-mono text-sky-300 bg-slate-900 border border-slate-800 rounded-xl p-3 overflow-x-auto">
+                    <code>{selectedTask.partialReveal}</code>
+                  </pre>
+                )}
+                {taskReveals.includes('solution') && (
+                  <pre className="text-[11px] font-mono text-emerald-300 bg-slate-900 border border-slate-800 rounded-xl p-3 overflow-x-auto">
+                    <code>{selectedTask.solutionCode}</code>
+                  </pre>
+                )}
+              </div>
+
+              {/* Task Competition Leaderboard */}
+              <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2.5">
+                <div className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                  <Trophy className="w-4 h-4 text-gold-500" />
+                  <span>Top Competitors ({selectedTask.title})</span>
+                </div>
+                {arenaLeaderboard.length === 0 ? (
+                  <p className="text-[11px] text-slate-500">No verified runs yet — be the first on the board!</p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {arenaLeaderboard.slice(0, 6).map((entry, idx) => (
+                      <div key={entry.id} className="flex items-center justify-between text-xs bg-slate-50 border border-slate-100 rounded-xl px-3 py-2">
+                        <span className="font-bold text-slate-800 truncate">
+                          #{idx + 1} {entry.player_name} {entry.assisted ? '(Assisted)' : ''}
+                        </span>
+                        <span className="font-mono font-black text-emerald-700 shrink-0">
+                          {entry.score}/100 &bull; {entry.time_sec}s
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -439,7 +644,14 @@ export default function CodingArenaPage() {
                 value={code}
                 onChange={setCode}
                 rows={12}
+                title={`${selectedTask.id}.py`}
                 ariaLabel="Coding Arena Python Editor"
+                onPasteCapture={(e) => {
+                  const text = e.clipboardData?.getData('text') || '';
+                  if (text.length > 40 || text.includes('\n')) {
+                    setPasteCount((c) => c + 1);
+                  }
+                }}
               />
 
               <div className="flex flex-wrap items-center gap-3">

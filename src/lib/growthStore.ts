@@ -68,6 +68,26 @@ export interface GrowthAnalytics {
   updated_at: string;
 }
 
+export interface ArenaPlayerProfile {
+  credits: number;
+  solved_tasks: string[];
+  unlocked_reveals: Record<string, ('hint' | 'partial' | 'solution')[]>;
+  updated_at: string;
+}
+
+export interface ArenaLeaderboardEntry {
+  id: string;
+  player_id: string;
+  player_name: string;
+  task_id: string;
+  score: number;
+  time_sec: number;
+  passed_count: number;
+  total_count: number;
+  assisted: boolean;
+  created_at: string;
+}
+
 export interface GrowthState {
   analytics: GrowthAnalytics;
   ambassadors: Record<string, AmbassadorRecord>;
@@ -78,6 +98,8 @@ export interface GrowthState {
   leads: LeadCaptureEntry[];
   class_schedule: ClassScheduleItem[];
   daily_override_ids?: number[];
+  arena_profiles?: Record<string, ArenaPlayerProfile>;
+  arena_leaderboard?: ArenaLeaderboardEntry[];
 }
 
 export function getTodayDateKey(): string {
