@@ -1334,6 +1334,29 @@ export default function PythonQuizPage() {
               </div>
             </div>
 
+            {/* Coding Arena Entry Banner */}
+            <Link
+              href="/arena"
+              className="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-slate-900 via-brand-950 to-slate-900 text-white border border-emerald-500/40 rounded-2xl px-5 py-4 shadow-md hover:border-gold-400/70 transition group"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-gold-500/20 text-gold-300 flex items-center justify-center shrink-0">
+                  <Swords className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs sm:text-sm font-black text-white">
+                    Ready to Write Real Python Under the Clock?
+                  </div>
+                  <div className="text-[11px] text-slate-300">
+                    Try the <strong className="text-emerald-300">Coding Arena</strong> — Solo vs Bot [SIMULATED], automated test cases &amp; Duel links.
+                  </div>
+                </div>
+              </div>
+              <span className="text-xs font-black text-gold-400 group-hover:translate-x-0.5 transition whitespace-nowrap">
+                Enter Arena &rarr;
+              </span>
+            </Link>
+
             {/* Official Badges & Practice XP Bar */}
             {(practiceXp > 0 || officialBadges.length > 0) && (
               <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-2 text-xs shadow-sm">
