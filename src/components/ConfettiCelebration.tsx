@@ -95,7 +95,7 @@ export default function ConfettiCelebration() {
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-20 w-full h-full"
+      className="pointer-events-none fixed inset-0 z-[9998] w-full h-full"
     />
   );
 }

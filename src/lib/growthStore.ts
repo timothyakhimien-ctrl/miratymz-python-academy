@@ -16,6 +16,7 @@ export interface AmbassadorRecord {
 export interface DailyLeaderboardEntry {
   id: string;
   date_key: string;
+  user_id?: string;
   player_name: string;
   score: number;
   total_points: number;

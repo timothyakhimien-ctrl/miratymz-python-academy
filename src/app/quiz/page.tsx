@@ -33,7 +33,12 @@ import {
   ChevronUp,
   Swords,
   Target,
+  Maximize2,
+  Minimize2,
+  Keyboard,
+  UserCheck,
 } from 'lucide-react';
+import { getBrowserSupabase } from '@/lib/supabase';
 import ChristmasSnow, { isChristmasPeriod } from '@/components/ChristmasSnow';
 import ConfettiCelebration from '@/components/ConfettiCelebration';
 import QuizScoreCardModal from '@/components/QuizScoreCardModal';
@@ -242,6 +247,10 @@ export default function PythonQuizPage() {
   const [selectedStage, setSelectedStage] = useState<number>(1);
   const [quizSeed, setQuizSeed] = useState<number>(202601);
   const [playerName, setPlayerName] = useState<string>('');
+  const [authUser, setAuthUser] = useState<{ id: string; name: string; email: string } | null>(null);
+  const [isQuizFullscreen, setIsQuizFullscreen] = useState(false);
+  const [showPreviewGate, setShowPreviewGate] = useState(false);
+  const PREVIEW_LIMIT = 3;
 
   // Challenge-a-Friend incoming target
   const [incomingChallenge, setIncomingChallenge] = useState<{ name: string; target: number } | null>(null);
@@ -315,6 +324,35 @@ export default function PythonQuizPage() {
       if (Array.isArray(b)) setOfficialBadges(b);
     } catch {}
   }, [todayKey, weekKey]);
+
+  // Sync Supabase General Account identity so signed-in users don't re-enter their name
+  useEffect(() => {
+    const supabase = getBrowserSupabase();
+    if (!supabase) return;
+    let active = true;
+    const applyUser = (u: any) => {
+      if (!active) return;
+      if (u) {
+        const displayName = String(
+          u.user_metadata?.display_name ||
+            u.user_metadata?.full_name ||
+            u.email?.split('@')[0] ||
+            'Python Challenger'
+        );
+        setAuthUser({ id: u.id, name: displayName, email: u.email || '' });
+        setPlayerName((prev) => prev.trim() || displayName);
+        setShowPreviewGate(false);
+      } else {
+        setAuthUser(null);
+      }
+    };
+    supabase.auth.getSession().then(({ data }) => applyUser(data.session?.user || null));
+    const { data: sub } = supabase.auth.onAuthStateChange((_ev, s) => applyUser(s?.user || null));
+    return () => {
+      active = false;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined' || loading) return;
@@ -661,6 +699,10 @@ export default function PythonQuizPage() {
   };
 
   const startSession = (mode: 'stage' | 'daily' | 'weekly' | 'blitz', customBlitz?: 'output' | 'traps') => {
+    if (!authUser && mode !== 'stage') {
+      setShowPreviewGate(true);
+      return;
+    }
     if (typeof window !== 'undefined' && playerName.trim()) {
       localStorage.setItem('miratymz_quiz_player', playerName.trim());
     }
@@ -672,6 +714,7 @@ export default function PythonQuizPage() {
     setCurrentIdx(0);
     setStreak(0);
     setQuizCompleted(false);
+    setShowPreviewGate(false);
     setShowAnswerAnalysis(false);
     setQuizStarted(true);
     tryPlayBackgroundMusic();
@@ -693,9 +736,12 @@ export default function PythonQuizPage() {
 
   const handleFinishQuiz = async () => {
     stopBackgroundMusic();
+    setIsQuizFullscreen(false);
     setQuizCompleted(true);
     if (scorePercent >= 50) {
       playEffectFile('/audio/quiz-win.mp3', 0.75);
+    } else {
+      playEffectFile('/audio/quiz-encourage.mp3', 0.7);
     }
     speakCongratsVoiceover(scorePercent, answeredCount > 0);
     if (typeof window !== 'undefined') {
@@ -738,11 +784,9 @@ export default function PythonQuizPage() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            player_name: playerName.trim() || 'Python Challenger',
-            score: earnedPoints,
-            total_points: totalPossiblePoints,
-            correct_count: correctCount,
-            total_questions: questions.length,
+            player_name: playerName.trim() || authUser?.name || 'Python Challenger',
+            user_id: authUser?.id,
+            submitted_answers: questions.map((q) => ({ id: q.id, picked: answers[q.id] ?? -1 })),
           }),
         });
         const data = await res.json();
@@ -760,11 +804,9 @@ export default function PythonQuizPage() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            player_name: playerName.trim() || 'Python Challenger',
-            score: earnedPoints,
-            total_points: totalPossiblePoints,
-            correct_count: correctCount,
-            total_questions: questions.length,
+            player_name: playerName.trim() || authUser?.name || 'Python Challenger',
+            user_id: authUser?.id,
+            submitted_answers: questions.map((q) => ({ id: q.id, picked: answers[q.id] ?? -1 })),
           }),
         });
         const data = await res.json();
@@ -843,6 +885,64 @@ export default function PythonQuizPage() {
     }
     return url.toString();
   };
+
+  // Keyboard shortcuts: N = Next, P = Previous, 1-4 = Select Option, F = Fullscreen, Esc = Exit Fullscreen
+  useEffect(() => {
+    if (!quizStarted || quizCompleted || showPreviewGate) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      const key = e.key.toLowerCase();
+      if (key === 'n') {
+        e.preventDefault();
+        if (!authUser && quizMode === 'stage' && currentIdx >= PREVIEW_LIMIT - 1) {
+          setShowPreviewGate(true);
+          return;
+        }
+        if (currentIdx < questions.length - 1) {
+          setCurrentIdx((i) => Math.min(questions.length - 1, i + 1));
+        }
+      } else if (key === 'p') {
+        e.preventDefault();
+        setCurrentIdx((i) => Math.max(0, i - 1));
+      } else if (key === 'f') {
+        e.preventDefault();
+        setIsQuizFullscreen((f) => !f);
+      } else if (key === 'escape' && isQuizFullscreen) {
+        e.preventDefault();
+        setIsQuizFullscreen(false);
+      } else if (['1', '2', '3', '4'].includes(key) && currentQuestion && !isCurrentDone) {
+        const idx = Number(key) - 1;
+        if (idx < currentQuestion.options.length) {
+          e.preventDefault();
+          handleSelectOption(currentQuestion.id, idx);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    quizStarted,
+    quizCompleted,
+    showPreviewGate,
+    authUser,
+    quizMode,
+    currentIdx,
+    questions.length,
+    isQuizFullscreen,
+    currentQuestion,
+    isCurrentDone,
+  ]);
 
   const handleShareChallenge = async () => {
     const url = getShareableQuizUrl(false);
@@ -1133,9 +1233,48 @@ export default function PythonQuizPage() {
             {/* Main Stage & Topic Blitz Lobby */}
             <div className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-300">
               <div className="p-5 sm:p-8 space-y-5">
+                {authUser ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3 bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <UserCheck className="w-5 h-5 text-emerald-700 shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-black text-emerald-950 truncate">
+                          Signed in as {authUser.name}
+                        </div>
+                        <div className="text-[11px] text-emerald-700 truncate">
+                          Full 20-question quiz &amp; official leaderboard enabled
+                        </div>
+                      </div>
+                    </div>
+                    <Link
+                      href="/account"
+                      className="text-[11px] font-bold text-emerald-800 hover:underline shrink-0"
+                    >
+                      Manage Account &rarr;
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-3 bg-amber-50 border border-amber-200 rounded-2xl p-3.5">
+                    <div className="min-w-0">
+                      <div className="text-xs font-black text-amber-950">
+                        3-Question Free Preview Mode
+                      </div>
+                      <p className="text-[11px] text-amber-800">
+                        Sign in to a free MiraTymz account to unlock all 20 questions, Daily/Weekly Cups &amp; Leaderboards.
+                      </p>
+                    </div>
+                    <Link
+                      href="/account?mode=signup"
+                      className="bg-brand-800 hover:bg-brand-900 text-white text-xs font-black px-3.5 py-2 rounded-xl transition shrink-0"
+                    >
+                      Sign In / Join Free
+                    </Link>
+                  </div>
+                )}
+
                 <div>
                   <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-1.5">
-                    Your Display Name (For Score Card &amp; Leaderboards)
+                    {authUser ? 'Leaderboard Display Name' : 'Your Display Name (For Preview)'}
                   </label>
                   <input
                     type="text"
@@ -1245,8 +1384,17 @@ export default function PythonQuizPage() {
                           key={entry.id}
                           className="flex items-center justify-between text-xs bg-slate-50 border border-slate-100 rounded-xl px-3 py-2"
                         >
-                          <span className="font-bold text-slate-900">
-                            #{idx + 1} {entry.player_name}
+                          <span className="font-bold text-slate-900 inline-flex items-center gap-1.5">
+                            {idx === 0 ? (
+                              <img src="/images/tiers/gold.png" alt="Gold" className="w-4 h-4 object-contain" />
+                            ) : idx === 1 ? (
+                              <img src="/images/tiers/silver.png" alt="Silver" className="w-4 h-4 object-contain" />
+                            ) : idx === 2 ? (
+                              <img src="/images/tiers/bronze.png" alt="Bronze" className="w-4 h-4 object-contain" />
+                            ) : null}
+                            <span>
+                              #{idx + 1} {entry.player_name}
+                            </span>
                           </span>
                           <span className="font-black text-emerald-700">
                             {entry.score} pts ({entry.percent}%)
@@ -1269,8 +1417,17 @@ export default function PythonQuizPage() {
                           key={entry.id}
                           className="flex items-center justify-between text-xs bg-slate-50 border border-slate-100 rounded-xl px-3 py-2"
                         >
-                          <span className="font-bold text-slate-900">
-                            #{idx + 1} {entry.player_name}
+                          <span className="font-bold text-slate-900 inline-flex items-center gap-1.5">
+                            {idx === 0 ? (
+                              <img src="/images/tiers/gold.png" alt="Gold" className="w-4 h-4 object-contain" />
+                            ) : idx === 1 ? (
+                              <img src="/images/tiers/silver.png" alt="Silver" className="w-4 h-4 object-contain" />
+                            ) : idx === 2 ? (
+                              <img src="/images/tiers/bronze.png" alt="Bronze" className="w-4 h-4 object-contain" />
+                            ) : null}
+                            <span>
+                              #{idx + 1} {entry.player_name}
+                            </span>
                           </span>
                           <span className="font-black text-sky-700">
                             {entry.score} pts ({entry.percent}%)
@@ -1287,8 +1444,26 @@ export default function PythonQuizPage() {
           /* EXPRESSIVE COMPLETION SCREEN + CHALLENGE RESULT + SCORE CARD PNG + ACTIONABLE RECOMMENDATIONS */
           <div className="space-y-5 animate-in fade-in zoom-in-95 duration-500">
             <div className="bg-gradient-to-br from-brand-950 via-slate-900 to-emerald-950 text-white rounded-3xl p-6 sm:p-8 shadow-2xl border-2 border-gold-500/60 text-center space-y-5">
-              <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-gold-400 to-amber-500 text-brand-950 flex items-center justify-center mx-auto shadow-lg animate-bounce">
-                <Award className="w-9 h-9" />
+              <div className="flex items-center justify-center gap-3">
+                <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-gold-400 to-amber-500 text-brand-950 flex items-center justify-center shadow-lg animate-bounce">
+                  <Award className="w-9 h-9" />
+                </div>
+                <div className="flex flex-col items-center bg-white/10 border border-white/15 rounded-2xl px-3.5 py-2">
+                  <img
+                    src={
+                      scorePercent >= 80
+                        ? '/images/tiers/gold.png'
+                        : scorePercent >= 50
+                        ? '/images/tiers/silver.png'
+                        : '/images/tiers/bronze.png'
+                    }
+                    alt={scorePercent >= 80 ? 'Gold Tier' : scorePercent >= 50 ? 'Silver Tier' : 'Bronze Tier'}
+                    className="w-8 h-8 object-contain"
+                  />
+                  <span className="text-[10px] font-black uppercase tracking-wider text-gold-300 mt-0.5">
+                    {scorePercent >= 80 ? 'Gold Tier' : scorePercent >= 50 ? 'Silver Tier' : 'Bronze Tier'}
+                  </span>
+                </div>
               </div>
 
               {incomingChallenge && (
@@ -1497,15 +1672,67 @@ export default function PythonQuizPage() {
               )}
             </div>
           </div>
+        ) : showPreviewGate ? (
+          /* 3-QUESTION PREVIEW GATE -> PROMPT GENERAL ACCOUNT SIGN IN */
+          <div className="bg-white border-2 border-emerald-500/40 rounded-3xl p-6 sm:p-8 shadow-2xl text-center space-y-5 animate-in fade-in zoom-in-95 duration-300">
+            <div className="w-14 h-14 rounded-2xl bg-brand-900 text-gold-400 flex items-center justify-center mx-auto shadow">
+              <Lock className="w-7 h-7" />
+            </div>
+            <div className="space-y-2 max-w-md mx-auto">
+              <span className="text-[11px] font-black uppercase tracking-widest text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
+                Preview Complete ({PREVIEW_LIMIT} Questions)
+              </span>
+              <h2 className="text-2xl font-black text-slate-900 pt-1">
+                Sign In to Unlock the Full Quiz
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                Create a free MiraTymz website account (or sign in) to unlock all {questionsPerRound} stage questions, Daily Sprint, Weekly Mastery Cup, and official leaderboard rankings.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <Link
+                href="/account?mode=signup"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm px-6 py-3 rounded-xl shadow transition"
+              >
+                Create Free Account &rarr;
+              </Link>
+              <Link
+                href="/account?mode=signin"
+                className="bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm px-5 py-3 rounded-xl transition"
+              >
+                Sign In
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPreviewGate(false);
+                  setQuizStarted(false);
+                  stopBackgroundMusic();
+                }}
+                className="text-xs font-bold text-slate-500 hover:text-slate-800 px-3 py-2"
+              >
+                Back to Lobby
+              </button>
+            </div>
+          </div>
         ) : currentQuestion ? (
-          /* SINGLE TIMED QUESTION CARD */
+          /* SINGLE TIMED QUESTION CARD (SUPPORTS FULLSCREEN MODE) */
           <div
-            key={currentQuestion.id}
-            className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-xl animate-in fade-in slide-in-from-bottom-3 duration-300"
+            className={
+              isQuizFullscreen
+                ? 'fixed inset-0 z-[9990] bg-slate-950/95 backdrop-blur-md overflow-y-auto p-3 sm:p-6 flex items-start sm:items-center justify-center'
+                : ''
+            }
           >
-            <div className="bg-gradient-to-r from-slate-900 via-brand-950 to-slate-900 px-5 sm:px-7 py-4 border-b border-slate-800 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2">
+            <div
+              key={currentQuestion.id}
+              className={`bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-xl animate-in fade-in slide-in-from-bottom-3 duration-300 ${
+                isQuizFullscreen ? 'w-full max-w-3xl my-auto border-emerald-500/40 shadow-2xl' : ''
+              }`}
+            >
+              <div className="bg-gradient-to-r from-slate-900 via-brand-950 to-slate-900 px-5 sm:px-7 py-4 border-b border-slate-800 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                   <span
                     style={beatScaleStyle}
                     className={`inline-flex items-center gap-1.5 bg-emerald-500 text-brand-950 text-xs font-black px-3 py-1.5 rounded-xl shadow-sm transition-transform duration-75 ${
@@ -1530,8 +1757,28 @@ export default function PythonQuizPage() {
                   </span>
                 </div>
 
-                <div
-                  className={`inline-flex items-center gap-1.5 font-mono font-black px-3.5 py-1.5 rounded-xl border transition-all duration-200 ${
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsQuizFullscreen((f) => !f)}
+                      title={isQuizFullscreen ? 'Exit Fullscreen (Esc)' : 'Expand Fullscreen (F)'}
+                      className="inline-flex items-center gap-1 bg-white/10 hover:bg-white/20 border border-white/15 text-slate-200 text-xs font-bold px-2.5 py-1.5 rounded-xl transition"
+                    >
+                      {isQuizFullscreen ? (
+                        <>
+                          <Minimize2 className="w-3.5 h-3.5 text-gold-400" />
+                          <span className="hidden sm:inline">Exit Fullscreen</span>
+                        </>
+                      ) : (
+                        <>
+                          <Maximize2 className="w-3.5 h-3.5 text-emerald-400" />
+                          <span className="hidden sm:inline">Fullscreen</span>
+                        </>
+                      )}
+                    </button>
+
+                    <div
+                      className={`inline-flex items-center gap-1.5 font-mono font-black px-3.5 py-1.5 rounded-xl border transition-all duration-200 ${
                     isCurrentDone
                       ? isCurrentAnswered
                         ? 'bg-emerald-950/90 text-emerald-300 border-emerald-500/40 text-xs'
@@ -1561,8 +1808,9 @@ export default function PythonQuizPage() {
                       <span>{timeLeft}s</span>
                     </>
                   )}
+                    </div>
+                  </div>
                 </div>
-              </div>
 
               <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
                 <div
@@ -1703,7 +1951,13 @@ export default function PythonQuizPage() {
                 {currentIdx < questions.length - 1 ? (
                   <button
                     type="button"
-                    onClick={() => setCurrentIdx((i) => Math.min(questions.length - 1, i + 1))}
+                    onClick={() => {
+                      if (!authUser && quizMode === 'stage' && currentIdx >= PREVIEW_LIMIT - 1) {
+                        setShowPreviewGate(true);
+                        return;
+                      }
+                      setCurrentIdx((i) => Math.min(questions.length - 1, i + 1));
+                    }}
                     className={`px-5 py-2.5 rounded-xl font-extrabold text-xs sm:text-sm shadow transition-all inline-flex items-center gap-1.5 ${
                       isCurrentDone
                         ? 'bg-gradient-to-r from-emerald-600 to-brand-700 text-white scale-105 ring-4 ring-emerald-400/40 animate-pulse shadow-lg'
@@ -1726,7 +1980,20 @@ export default function PythonQuizPage() {
                   </button>
                 )}
               </div>
+
+              {/* Keyboard Shortcut Guide */}
+              <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
+                <span className="inline-flex items-center gap-1 font-bold text-slate-600">
+                  <Keyboard className="w-3.5 h-3.5 text-brand-700" />
+                  Shortcuts:
+                </span>
+                <span><kbd className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-300 font-mono text-[10px]">1-4</kbd> Answer</span>
+                <span><kbd className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-300 font-mono text-[10px]">N</kbd> Next</span>
+                <span><kbd className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-300 font-mono text-[10px]">P</kbd> Prev</span>
+                <span><kbd className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-300 font-mono text-[10px]">F</kbd> Fullscreen</span>
+              </div>
             </div>
+          </div>
           </div>
         ) : null}
       </section>
