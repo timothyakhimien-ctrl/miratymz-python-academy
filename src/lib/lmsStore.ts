@@ -346,7 +346,17 @@ const DEFAULT_LMS_STATE: LmsState = {
 export const DEFAULT_QUIZ_QUESTIONS = DEFAULT_QUIZ_BANK;
 
 export function normalizeQuizQuestions(existing?: LmsQuizQuestion[]): LmsQuizQuestion[] {
-  const base = Array.isArray(existing) ? existing.map((q) => ({ ...q, stage: q.stage || 1 })) : [];
+  const seedMap = new Map(DEFAULT_QUIZ_BANK.map((s) => [s.id, s]));
+  const base = Array.isArray(existing)
+    ? existing.map((q) => {
+        const seed = seedMap.get(q.id);
+        // Sync balanced A/B/C/D option order for unmodified default-bank questions
+        if (seed && seed.question === q.question && q.options?.length === 4) {
+          return { ...q, stage: q.stage || seed.stage, options: seed.options, correct_index: seed.correct_index };
+        }
+        return { ...q, stage: q.stage || 1 };
+      })
+    : [];
   if (base.length >= 50) return base;
   const existingIds = new Set(base.map((q) => q.id));
   const merged = [...base];

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Dices, CheckCircle2, XCircle, Sparkles, Clock } from 'lucide-react';
 import {
   BONUS_DICE_TASKS,
@@ -21,6 +21,13 @@ export default function BonusDiceChallenge({ onBadgeEarned }: BonusDiceChallenge
   const [task, setTask] = useState<BonusTask | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
   const [earnedBadge, setEarnedBadge] = useState<TemporaryBonusBadge | null>(null);
+  const rollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (rollIntervalRef.current) clearInterval(rollIntervalRef.current);
+    };
+  }, []);
 
   const handleRoll = () => {
     if (rolling) return;
@@ -30,7 +37,8 @@ export default function BonusDiceChallenge({ onBadgeEarned }: BonusDiceChallenge
     setEarnedBadge(null);
 
     let ticks = 0;
-    const interval = setInterval(() => {
+    if (rollIntervalRef.current) clearInterval(rollIntervalRef.current);
+    rollIntervalRef.current = setInterval(() => {
       const next: [number, number, number] = [
         Math.floor(Math.random() * 6) + 1,
         Math.floor(Math.random() * 6) + 1,
@@ -39,7 +47,10 @@ export default function BonusDiceChallenge({ onBadgeEarned }: BonusDiceChallenge
       setDice(next);
       ticks += 1;
       if (ticks >= 10) {
-        clearInterval(interval);
+        if (rollIntervalRef.current) {
+          clearInterval(rollIntervalRef.current);
+          rollIntervalRef.current = null;
+        }
         const total = next[0] + next[1] + next[2];
         const chosen = BONUS_DICE_TASKS[total % BONUS_DICE_TASKS.length];
         setTask(chosen);
