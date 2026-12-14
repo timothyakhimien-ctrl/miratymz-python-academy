@@ -40,6 +40,12 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { getBrowserSupabase } from '@/lib/supabase';
+import {
+  computeRankProgress,
+  loadActiveBonusBadge,
+  type TemporaryBonusBadge,
+} from '@/lib/gamification';
+import BonusDiceChallenge from '@/components/BonusDiceChallenge';
 import ChristmasSnow, { isChristmasPeriod } from '@/components/ChristmasSnow';
 import ConfettiCelebration from '@/components/ConfettiCelebration';
 import QuizScoreCardModal from '@/components/QuizScoreCardModal';
@@ -256,9 +262,25 @@ export default function PythonQuizPage() {
   // Challenge-a-Friend incoming target
   const [incomingChallenge, setIncomingChallenge] = useState<{ name: string; target: number } | null>(null);
 
-  // XP & Official Badges
+  // XP, Ranks, Milestones & Official Badges
   const [practiceXp, setPracticeXp] = useState<number>(0);
+  const [bestAccuracy, setBestAccuracy] = useState<number>(0);
+  const [roundsCompleted, setRoundsCompleted] = useState<number>(0);
+  const [activeBonusBadge, setActiveBonusBadge] = useState<TemporaryBonusBadge | null>(null);
+  const [milestoneToast, setMilestoneToast] = useState<string>('');
   const [officialBadges, setOfficialBadges] = useState<string[]>([]);
+
+  const showMilestone = useCallback((msg: string) => {
+    setMilestoneToast(msg);
+    setTimeout(() => {
+      setMilestoneToast((curr) => (curr === msg ? '' : curr));
+    }, 4200);
+  }, []);
+
+  const rankProgress = useMemo(
+    () => computeRankProgress({ xp: practiceXp, bestAccuracy, roundsCompleted }),
+    [practiceXp, bestAccuracy, roundsCompleted]
+  );
 
   const [loading, setLoading] = useState(true);
   const [quizStarted, setQuizStarted] = useState(false);
@@ -320,6 +342,9 @@ export default function PythonQuizPage() {
     setDailyAlreadyPlayed(Boolean(localStorage.getItem(`miratymz_daily_done_${todayKey}`)));
     setWeeklyAlreadyPlayed(Boolean(localStorage.getItem(`miratymz_weekly_done_${weekKey}`)));
     setPracticeXp(Number(localStorage.getItem('miratymz_quiz_xp') || '0'));
+    setBestAccuracy(Number(localStorage.getItem('miratymz_quiz_best_acc') || '0'));
+    setRoundsCompleted(Number(localStorage.getItem('miratymz_quiz_rounds') || '0'));
+    setActiveBonusBadge(loadActiveBonusBadge());
     try {
       const b = JSON.parse(localStorage.getItem('miratymz_quiz_badges') || '[]');
       if (Array.isArray(b)) setOfficialBadges(b);
@@ -727,7 +752,11 @@ export default function PythonQuizPage() {
     setAnswers((prev) => ({ ...prev, [questionId]: optionIndex }));
     const q = questions.find((item) => item.id === questionId);
     if (q && optionIndex === q.correct_index) {
-      setStreak((s) => s + 1);
+      const nextStreak = streak + 1;
+      setStreak(nextStreak);
+      if (nextStreak === 3) showMilestone('🔥 3-Answer Streak! Keep going!');
+      else if (nextStreak === 5) showMilestone('⚡ 5-Answer Unstoppable Streak!');
+      else if (nextStreak === 10) showMilestone('🏆 10-Answer Perfection Streak!');
       playEffectFile('/audio/quiz-correct.mp3', 0.65);
     } else {
       setStreak(0);
@@ -749,10 +778,26 @@ export default function PythonQuizPage() {
       setSnowBurst({ x: window.innerWidth / 2, y: 180, id: Date.now() });
       localStorage.setItem('miratymz_journey_quiz_done', JSON.stringify({ scorePercent, at: Date.now() }));
 
-      // Award Practice XP (capped cleanly per run) & Official Competition Badges
+      // Award Practice XP (capped cleanly per run), update Rank stats & Official Competition Badges
+      const prevRankId = rankProgress.current.id;
       const nextXp = practiceXp + Math.min(earnedPoints, 300);
+      const nextBestAcc = Math.max(bestAccuracy, scorePercent);
+      const nextRounds = roundsCompleted + 1;
       setPracticeXp(nextXp);
+      setBestAccuracy(nextBestAcc);
+      setRoundsCompleted(nextRounds);
       localStorage.setItem('miratymz_quiz_xp', String(nextXp));
+      localStorage.setItem('miratymz_quiz_best_acc', String(nextBestAcc));
+      localStorage.setItem('miratymz_quiz_rounds', String(nextRounds));
+
+      const nextRank = computeRankProgress({
+        xp: nextXp,
+        bestAccuracy: nextBestAcc,
+        roundsCompleted: nextRounds,
+      }).current;
+      if (nextRank.id !== prevRankId) {
+        showMilestone(`🏆 Rank Up! You reached ${nextRank.title}!`);
+      }
 
       const nextBadges = new Set(officialBadges);
       if (quizMode === 'daily' && !dailyAlreadyPlayed && scorePercent >= 60) {
@@ -1011,6 +1056,15 @@ export default function PythonQuizPage() {
   return (
     <div className="min-h-screen bg-slate-50 pb-20 relative overflow-x-hidden">
       {quizCompleted && <ConfettiCelebration />}
+      {milestoneToast && (
+        <div
+          role="status"
+          className="fixed top-20 right-4 z-[9996] max-w-xs bg-slate-950/95 text-white border border-gold-400/60 rounded-2xl px-4 py-3 shadow-2xl text-xs font-black flex items-center gap-2 animate-in fade-in slide-in-from-right-4 duration-300"
+        >
+          <Sparkles className="w-4 h-4 text-gold-400 shrink-0" />
+          <span>{milestoneToast}</span>
+        </div>
+      )}
 
       <QuizScoreCardModal
         open={showScoreCardModal}
@@ -1246,6 +1300,42 @@ export default function PythonQuizPage() {
             {/* Main Stage & Topic Blitz Lobby */}
             <div className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-300">
               <div className="p-5 sm:p-8 space-y-5">
+                {/* Performance-Based Rank & Progress Bar */}
+                <div className="bg-slate-950 text-white rounded-2xl p-4 border border-emerald-500/30 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <img
+                        src={rankProgress.current.badgeImg}
+                        alt={rankProgress.current.title}
+                        className="w-8 h-8 object-contain shrink-0"
+                      />
+                      <div>
+                        <div className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
+                          Current Academy Rank
+                        </div>
+                        <div className="text-sm font-black text-white">{rankProgress.current.title}</div>
+                      </div>
+                    </div>
+                    <div className="text-right text-[11px] font-bold text-slate-300">
+                      <span className="text-gold-400 font-black">{practiceXp} XP</span> &bull; Best{' '}
+                      <span className="text-emerald-400 font-black">{bestAccuracy}%</span> &bull; {roundsCompleted} rounds
+                    </div>
+                  </div>
+                  <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-emerald-500 via-gold-400 to-sky-400 transition-all duration-500"
+                      style={{ width: `${rankProgress.progressPercent}%` }}
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400 font-semibold">
+                    <span>{rankProgress.requirementsMet}</span>
+                    {activeBonusBadge && (
+                      <span className="text-gold-300 bg-gold-500/10 border border-gold-500/30 px-2 py-0.5 rounded-full font-black">
+                        Bonus Active: {activeBonusBadge.title}
+                      </span>
+                    )}
+                  </div>
+                </div>
                 {authUser ? (
                   <div className="flex flex-wrap items-center justify-between gap-3 bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5">
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -1578,6 +1668,36 @@ export default function PythonQuizPage() {
                   <span>Replay Same Set</span>
                 </button>
               </div>
+
+              {/* Rank Progression Summary */}
+              <div className="bg-white/5 border border-white/10 rounded-2xl p-4 text-left space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-black text-white inline-flex items-center gap-2">
+                    <img
+                      src={rankProgress.current.badgeImg}
+                      alt={rankProgress.current.title}
+                      className="w-5 h-5 object-contain"
+                    />
+                    Rank: {rankProgress.current.title}
+                  </span>
+                  <span className="font-bold text-gold-300">{rankProgress.progressPercent}% to next rank</span>
+                </div>
+                <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-emerald-500 via-gold-400 to-sky-400 transition-all duration-500"
+                    style={{ width: `${rankProgress.progressPercent}%` }}
+                  />
+                </div>
+                <p className="text-[11px] text-slate-300">{rankProgress.requirementsMet}</p>
+              </div>
+
+              {/* Animated 3-Dice Bonus Challenge */}
+              <BonusDiceChallenge
+                onBadgeEarned={(badge) => {
+                  setActiveBonusBadge(badge);
+                  showMilestone(`🎲 Bonus Badge Unlocked: ${badge.title}`);
+                }}
+              />
 
               {/* Actionable Learning Recommendations */}
               {missedTopicCounts.length > 0 && (
