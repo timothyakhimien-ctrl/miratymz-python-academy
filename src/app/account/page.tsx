@@ -40,6 +40,15 @@ export default function GeneralAccountPage() {
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState('');
   const [authMessage, setAuthMessage] = useState('');
+  const [needsVerificationEmail, setNeedsVerificationEmail] = useState(false);
+  const [resendingEmail, setResendingEmail] = useState(false);
+
+  const getSiteOrigin = () => {
+    if (typeof window !== 'undefined' && window.location.origin) {
+      return window.location.origin;
+    }
+    return process.env.NEXT_PUBLIC_SITE_URL || 'https://miratymz-python-academy.vercel.app';
+  };
 
   // Profile fields
   const [fullName, setFullName] = useState('');
@@ -132,6 +141,7 @@ export default function GeneralAccountPage() {
     setAuthBusy(true);
     setAuthError('');
     setAuthMessage('');
+    setNeedsVerificationEmail(false);
     try {
       const { error } = await supabase.auth.signInWithPassword({
         email: email.trim(),
@@ -140,9 +150,39 @@ export default function GeneralAccountPage() {
       if (error) throw error;
       setAuthMessage('Signed in successfully!');
     } catch (err: any) {
-      setAuthError(err.message || 'Invalid email or password.');
+      const msg = String(err?.message || 'Invalid email or password.');
+      if (msg.toLowerCase().includes('email not confirmed')) {
+        setNeedsVerificationEmail(true);
+        setAuthError('Your email is not verified yet. Please check your inbox or resend the verification link below.');
+      } else {
+        setAuthError(msg);
+      }
     } finally {
       setAuthBusy(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    const supabase = getBrowserSupabase();
+    if (!supabase || !email.trim()) {
+      setAuthError('Enter your email address first so we can resend the verification link.');
+      return;
+    }
+    setResendingEmail(true);
+    setAuthError('');
+    setAuthMessage('');
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: email.trim(),
+        options: { emailRedirectTo: `${getSiteOrigin()}/auth/callback` },
+      });
+      if (error) throw error;
+      setAuthMessage('A fresh verification link has been sent! Check your inbox and spam folder.');
+    } catch (err: any) {
+      setAuthError(err?.message || 'Could not resend verification email right now.');
+    } finally {
+      setResendingEmail(false);
     }
   };
 
@@ -164,7 +204,7 @@ export default function GeneralAccountPage() {
     setAuthError('');
     setAuthMessage('');
     try {
-      const redirectTo = `${window.location.origin}/auth/callback`;
+      const redirectTo = `${getSiteOrigin()}/auth/callback`;
       const { data, error } = await supabase.auth.signUp({
         email: email.trim(),
         password,
@@ -182,6 +222,7 @@ export default function GeneralAccountPage() {
       if (data.session) {
         setAuthMessage('Account created and signed in!');
       } else {
+        setNeedsVerificationEmail(true);
         setAuthMessage(
           'Account created! Please check your email inbox (and spam folder) for the verification link before signing in.'
         );
@@ -203,7 +244,7 @@ export default function GeneralAccountPage() {
     setAuthError('');
     setAuthMessage('');
     try {
-      const redirectTo = `${window.location.origin}/auth/callback?type=recovery`;
+      const redirectTo = `${getSiteOrigin()}/auth/callback?type=recovery`;
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo });
       if (error) throw error;
       setAuthMessage('Password reset instructions have been sent to your email address.');
@@ -598,16 +639,40 @@ export default function GeneralAccountPage() {
         </div>
 
         {authMessage && (
-          <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-bold flex items-start gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-            <span>{authMessage}</span>
+          <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-bold space-y-2">
+            <div className="flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              <span>{authMessage}</span>
+            </div>
+            {needsVerificationEmail && mode === 'signin' && (
+              <button
+                type="button"
+                disabled={resendingEmail}
+                onClick={handleResendVerification}
+                className="text-emerald-950 underline font-black hover:text-emerald-700 disabled:opacity-50"
+              >
+                {resendingEmail ? 'Resending verification email...' : 'Didn’t receive it? Resend Verification Email →'}
+              </button>
+            )}
           </div>
         )}
 
         {authError && (
-          <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-semibold flex items-start gap-2">
-            <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-            <span>{authError}</span>
+          <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-semibold space-y-2">
+            <div className="flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+              <span>{authError}</span>
+            </div>
+            {needsVerificationEmail && (
+              <button
+                type="button"
+                disabled={resendingEmail}
+                onClick={handleResendVerification}
+                className="text-brand-800 underline font-black hover:text-brand-950 disabled:opacity-50"
+              >
+                {resendingEmail ? 'Resending verification email...' : 'Resend Verification Email →'}
+              </button>
+            )}
           </div>
         )}
 

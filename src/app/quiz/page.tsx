@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback, useMemo, Fragment } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import {
   Sparkles,
@@ -727,7 +728,7 @@ export default function PythonQuizPage() {
     const q = questions.find((item) => item.id === questionId);
     if (q && optionIndex === q.correct_index) {
       setStreak((s) => s + 1);
-      playEffectFile('/audio/quiz-correct.wav', 0.65);
+      playEffectFile('/audio/quiz-correct.mp3', 0.65);
     } else {
       setStreak(0);
       playEffectFile('/audio/quiz-wrong.wav', 0.55);
@@ -943,6 +944,18 @@ export default function PythonQuizPage() {
     currentQuestion,
     isCurrentDone,
   ]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (isQuizFullscreen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [isQuizFullscreen]);
 
   const handleShareChallenge = async () => {
     const url = getShareableQuizUrl(false);
@@ -1716,20 +1729,21 @@ export default function PythonQuizPage() {
             </div>
           </div>
         ) : currentQuestion ? (
-          /* SINGLE TIMED QUESTION CARD (SUPPORTS FULLSCREEN MODE) */
-          <div
-            className={
-              isQuizFullscreen
-                ? 'fixed inset-0 z-[9990] bg-slate-950/95 backdrop-blur-md overflow-y-auto p-3 sm:p-6 flex items-start sm:items-center justify-center'
-                : ''
-            }
-          >
-            <div
-              key={currentQuestion.id}
-              className={`bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-xl animate-in fade-in slide-in-from-bottom-3 duration-300 ${
-                isQuizFullscreen ? 'w-full max-w-3xl my-auto border-emerald-500/40 shadow-2xl' : ''
-              }`}
-            >
+          (() => {
+            const questionCard = (
+              <div
+                className={
+                  isQuizFullscreen
+                    ? 'fixed inset-0 z-[9995] bg-slate-950/95 backdrop-blur-md overflow-y-auto p-3 sm:p-6 flex items-start sm:items-center justify-center'
+                    : ''
+                }
+              >
+                <div
+                  key={currentQuestion.id}
+                  className={`bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-xl animate-in fade-in slide-in-from-bottom-3 duration-300 ${
+                    isQuizFullscreen ? 'w-full max-w-3xl my-auto border-emerald-500/40 shadow-2xl' : ''
+                  }`}
+                >
               <div className="bg-gradient-to-r from-slate-900 via-brand-950 to-slate-900 px-5 sm:px-7 py-4 border-b border-slate-800 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
@@ -1995,6 +2009,12 @@ export default function PythonQuizPage() {
             </div>
           </div>
           </div>
+            );
+            if (isQuizFullscreen && typeof document !== 'undefined') {
+              return createPortal(questionCard, document.body);
+            }
+            return questionCard;
+          })()
         ) : null}
       </section>
     </div>
