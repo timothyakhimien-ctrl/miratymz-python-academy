@@ -201,6 +201,7 @@ async function handleRequest(request: Request, context: { params: { path: string
           { status: 403 }
         );
       }
+      const lmsState = await getLmsState();
       return NextResponse.json({
         authenticated: true,
         student: {
@@ -210,6 +211,7 @@ async function handleRequest(request: Request, context: { params: { path: string
           category: reg.category || 'uniben',
           institution: reg.institution || '',
           status: reg.status,
+          avatar_url: lmsState.student_avatars?.[reg.tracking_id] || null,
         },
       });
     }
@@ -274,9 +276,53 @@ async function handleRequest(request: Request, context: { params: { path: string
             progress_percent: progressPercent,
             current_week: currentWeek,
           },
+          cohort_settings: state.cohort_settings || { batch_name: 'Cohort 2026 • Batch A', unlocked_weeks: 8 },
+          avatar_url: state.student_avatars?.[trackingId] || null,
           announcements: state.announcements.filter((a) => a.is_active).slice(0, 10),
           recent_feedback: recentFeedback,
         });
+      }
+
+      // 4B. STUDENT PROFILE PICTURE UPLOAD: POST /api/lms/portal/avatar
+      if (method === 'POST' && subpath === 'portal/avatar') {
+        const formData = await request.formData();
+        const file = formData.get('file') as File | null;
+        if (!file || !(file instanceof File) || file.size === 0) {
+          return NextResponse.json({ error: 'Please select an image file to upload.' }, { status: 400 });
+        }
+        const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
+        if (file.size > MAX_AVATAR_BYTES) {
+          return NextResponse.json({ error: 'Profile photo must be under 2MB.' }, { status: 400 });
+        }
+        const mime = (file.type || '').toLowerCase();
+        const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+        if (!allowed.includes(mime)) {
+          return NextResponse.json({ error: 'Only JPG, PNG, or WebP images are allowed.' }, { status: 400 });
+        }
+
+        const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
+        const supabase = getServiceSupabase();
+        const bucketName = 'student-avatars';
+        await supabase.storage.createBucket(bucketName, { public: true }).catch(() => {});
+
+        const filePath = `${authedTrackingId}-${Date.now()}.${ext}`;
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const { error: upErr } = await supabase.storage.from(bucketName).upload(filePath, bytes, {
+          contentType: mime,
+          upsert: true,
+        });
+        if (upErr) {
+          return NextResponse.json({ error: 'Could not upload profile photo right now.' }, { status: 500 });
+        }
+        const { data: pubData } = supabase.storage.from(bucketName).getPublicUrl(filePath);
+        const avatarUrl = pubData.publicUrl;
+
+        const state = await getLmsState();
+        if (!state.student_avatars) state.student_avatars = {};
+        state.student_avatars[authedTrackingId] = avatarUrl;
+        await saveLmsState(state);
+
+        return NextResponse.json({ success: true, avatar_url: avatarUrl });
       }
 
       // 5. PORTAL CURRICULUM: GET /api/lms/portal/curriculum
@@ -341,6 +387,81 @@ async function handleRequest(request: Request, context: { params: { path: string
         state.notes[trackingId][lessonId] = String(body.content || '');
         await saveLmsState(state);
         return NextResponse.json({ success: true, message: 'Study note saved.' });
+      }
+
+      // 7B. INDEPENDENT STUDENT PROJECTS WORKSPACE (separate from weekly assignments)
+      if (pathParts[1] === 'projects') {
+        const state = await getLmsState();
+        if (!Array.isArray(state.student_projects)) state.student_projects = [];
+
+        if (method === 'GET' && pathParts.length === 2) {
+          const mine = state.student_projects
+            .filter((p) => p.tracking_id === authedTrackingId)
+            .sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
+          return NextResponse.json({ success: true, projects: mine }, { headers: { 'Cache-Control': 'no-store' } });
+        }
+
+        if (method === 'POST' && pathParts.length === 2) {
+          const body = await request.json();
+          const title = String(body.title || 'Untitled Python Project').trim().slice(0, 80) || 'Untitled Python Project';
+          const description = String(body.description || '').trim().slice(0, 400);
+          const code = String(body.code || '');
+          const wantsSubmit = Boolean(body.submit);
+          const now = new Date().toISOString();
+
+          if (body.id) {
+            const projId = Number(body.id);
+            const existing = state.student_projects.find((p) => p.id === projId);
+            if (!existing) {
+              return NextResponse.json({ error: 'Project not found.' }, { status: 404 });
+            }
+            if (existing.tracking_id !== authedTrackingId) {
+              return NextResponse.json({ error: 'Forbidden: Cannot edit another student project.' }, { status: 403 });
+            }
+            existing.title = title;
+            existing.description = description;
+            existing.code = code;
+            existing.updated_at = now;
+            if (wantsSubmit) {
+              existing.status = 'Submitted';
+              existing.submitted_at = now;
+            }
+            await saveLmsState(state);
+            return NextResponse.json({ success: true, project: existing, message: wantsSubmit ? 'Project submitted for instructor review!' : 'Project saved.' });
+          }
+
+          const created = {
+            id: Date.now(),
+            tracking_id: authedTrackingId,
+            student_name: studentAuth.fullName || authedTrackingId,
+            title,
+            description,
+            code,
+            status: (wantsSubmit ? 'Submitted' : 'Draft') as 'Draft' | 'Submitted',
+            instructor_feedback: null,
+            created_at: now,
+            updated_at: now,
+            submitted_at: wantsSubmit ? now : null,
+            reviewed_at: null,
+          };
+          state.student_projects.unshift(created);
+          await saveLmsState(state);
+          return NextResponse.json({ success: true, project: created, message: wantsSubmit ? 'Project submitted for instructor review!' : 'New project created.' });
+        }
+
+        if (method === 'DELETE' && pathParts[2]) {
+          const projId = Number(pathParts[2]);
+          const target = state.student_projects.find((p) => p.id === projId);
+          if (!target) {
+            return NextResponse.json({ error: 'Project not found.' }, { status: 404 });
+          }
+          if (target.tracking_id !== authedTrackingId) {
+            return NextResponse.json({ error: 'Forbidden: Cannot delete another student project.' }, { status: 403 });
+          }
+          state.student_projects = state.student_projects.filter((p) => p.id !== projId);
+          await saveLmsState(state);
+          return NextResponse.json({ success: true, message: 'Project deleted.' });
+        }
       }
 
       // 8. PYODIDE CODE AUTOSAVE: PUT /api/lms/portal/code/:lessonId
@@ -635,6 +756,71 @@ async function handleRequest(request: Request, context: { params: { path: string
           state.quiz_questions = state.quiz_questions.filter((q) => q.id !== qId);
           await saveLmsState(state);
           return NextResponse.json({ success: true, message: 'Quiz question deleted.', questions: state.quiz_questions });
+        }
+      }
+
+      // ADMIN INDEPENDENT STUDENT PROJECTS REVIEW: /api/lms/admin/projects
+      if (pathParts[1] === 'projects') {
+        const state = await getLmsState();
+        if (!Array.isArray(state.student_projects)) state.student_projects = [];
+
+        if (method === 'GET' && pathParts.length === 2) {
+          const sorted = [...state.student_projects].sort((a, b) =>
+            (b.updated_at || '').localeCompare(a.updated_at || '')
+          );
+          return NextResponse.json({ success: true, projects: sorted }, { headers: { 'Cache-Control': 'no-store' } });
+        }
+
+        if (method === 'POST' && pathParts[2] === 'review') {
+          const body = await request.json();
+          const projId = Number(body.project_id);
+          const target = state.student_projects.find((p) => p.id === projId);
+          if (!target) {
+            return NextResponse.json({ error: 'Project not found.' }, { status: 404 });
+          }
+          const validStatuses = ['Reviewed', 'Passed', 'Needs Revision', 'Draft', 'Submitted'];
+          if (body.status && validStatuses.includes(body.status)) {
+            target.status = body.status;
+          }
+          target.instructor_feedback = String(body.instructor_feedback || '').trim();
+          target.reviewed_at = new Date().toISOString();
+          target.updated_at = target.reviewed_at;
+          await saveLmsState(state);
+          return NextResponse.json({ success: true, message: 'Project feedback saved!', project: target });
+        }
+
+        if (method === 'DELETE' && pathParts[2]) {
+          const projId = Number(pathParts[2]);
+          const before = state.student_projects.length;
+          state.student_projects = state.student_projects.filter((p) => p.id !== projId);
+          if (state.student_projects.length === before) {
+            return NextResponse.json({ error: 'Project not found.' }, { status: 404 });
+          }
+          await saveLmsState(state);
+          return NextResponse.json({ success: true, message: 'Student project deleted safely.' });
+        }
+      }
+
+      // ADMIN COHORT BATCH & WEEKLY UNLOCK SETTINGS: GET/POST /api/lms/admin/cohort
+      if (pathParts[1] === 'cohort') {
+        const state = await getLmsState();
+        if (method === 'GET') {
+          return NextResponse.json({
+            success: true,
+            cohort_settings: state.cohort_settings || { batch_name: 'Cohort 2026 • Batch A', unlocked_weeks: 8 },
+          });
+        }
+        if (method === 'POST') {
+          const body = await request.json();
+          const batchName = String(body.batch_name || 'Cohort 2026 • Batch A').trim().slice(0, 60) || 'Cohort 2026 • Batch A';
+          const unlockedWeeks = Math.max(1, Math.min(8, Number(body.unlocked_weeks) || 8));
+          state.cohort_settings = { batch_name: batchName, unlocked_weeks: unlockedWeeks };
+          await saveLmsState(state);
+          return NextResponse.json({
+            success: true,
+            cohort_settings: state.cohort_settings,
+            message: `Cohort updated: ${batchName} (Weeks 1–${unlockedWeeks} unlocked).`,
+          });
         }
       }
     }

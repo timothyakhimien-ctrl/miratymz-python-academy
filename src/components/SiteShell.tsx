@@ -366,6 +366,14 @@ export default function SiteShell({
                 >
                   <Link
                     role="menuitem"
+                    href="/arena"
+                    onClick={() => setResourcesOpen(false)}
+                    className="block px-4 py-2.5 text-sm font-semibold text-brand-800 hover:bg-brand-50 transition"
+                  >
+                    Coding Arena
+                  </Link>
+                  <Link
+                    role="menuitem"
                     href="/#revision-videos"
                     onClick={() => setResourcesOpen(false)}
                     className="block px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 hover:text-brand-800 transition"
@@ -524,6 +532,13 @@ export default function SiteShell({
                 className="px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 hover:bg-slate-100 transition text-center"
               >
                 8-Week Syllabus
+              </Link>
+              <Link
+                href="/arena"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2.5 rounded-xl text-xs font-extrabold text-sky-900 bg-sky-50 border border-sky-200 hover:bg-sky-100 transition text-center"
+              >
+                Coding Arena
               </Link>
               <Link
                 href="/#revision-videos"

@@ -142,6 +142,9 @@ export default function GeneralAccountPage() {
     if (lower.includes('redirect') && lower.includes('not allowed')) {
       return 'This website URL is not in Supabase Redirect URLs allowlist yet. Add it in Supabase Auth → URL Configuration.';
     }
+    if (lower.includes('error sending') || lower.includes('smtp') || lower.includes('unexpected_failure')) {
+      return 'Email delivery is currently failing on the auth server (Custom SMTP needs to be verified in Supabase). Please try again shortly or contact admissions.';
+    }
     return raw;
   };
 
@@ -294,6 +297,7 @@ export default function GeneralAccountPage() {
       setNewPassword('');
       setMode('signin');
       setAuthMessage('Your password has been updated successfully!');
+      setProfileMsg('Your password has been updated successfully!');
     } catch (err: any) {
       setAuthError(err.message || 'Could not update password.');
     } finally {
@@ -414,6 +418,16 @@ export default function GeneralAccountPage() {
               className="w-full bg-brand-800 hover:bg-brand-900 text-white font-black text-sm py-3 rounded-xl shadow transition"
             >
               {authBusy ? 'Updating...' : 'Save New Password'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('signin');
+                setAuthError('');
+              }}
+              className="w-full text-xs font-bold text-slate-500 hover:text-slate-800"
+            >
+              Cancel &amp; Return to Account
             </button>
           </form>
         </div>

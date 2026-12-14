@@ -26,9 +26,12 @@ import {
   Award,
   Share2,
   Sparkles,
+  FolderCode,
+  Camera,
 } from 'lucide-react';
 import PyodideRunner from '@/components/PyodideRunner';
 import AmbassadorHubModal from '@/components/AmbassadorHubModal';
+import StudentProjectWorkspace from '@/components/StudentProjectWorkspace';
 
 interface StudentSession {
   tracking_id: string;
@@ -37,6 +40,7 @@ interface StudentSession {
   category: string;
   institution: string;
   status: string;
+  avatar_url?: string | null;
 }
 
 interface LessonItem {
@@ -63,7 +67,7 @@ interface LessonItem {
   };
 }
 
-type PortalTab = 'dashboard' | 'curriculum' | 'classroom' | 'notepad' | 'codelab' | 'assignments';
+type PortalTab = 'dashboard' | 'curriculum' | 'classroom' | 'notepad' | 'codelab' | 'workspace' | 'assignments';
 
 export default function StudentPortalPage() {
   const [student, setStudent] = useState<StudentSession | null>(null);
@@ -90,6 +94,35 @@ export default function StudentPortalPage() {
   const [noteText, setNoteText] = useState('');
   const [savingNote, setSavingNote] = useState(false);
   const [noteSavedMsg, setNoteSavedMsg] = useState('');
+
+  // Student Profile Picture Upload
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [avatarMsg, setAvatarMsg] = useState('');
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingAvatar(true);
+    setAvatarMsg('');
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await fetch('/api/lms/portal/avatar', {
+        method: 'POST',
+        credentials: 'include',
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not upload photo.');
+      setStudent((prev) => (prev ? { ...prev, avatar_url: data.avatar_url } : prev));
+      setAvatarMsg('Profile photo updated!');
+    } catch (err: any) {
+      setAvatarMsg(err.message || 'Upload failed.');
+    } finally {
+      setUploadingAvatar(false);
+      e.target.value = '';
+    }
+  };
 
   // Verify live HttpOnly signed session cookie on mount (never trust localStorage alone)
   useEffect(() => {
@@ -199,7 +232,7 @@ export default function StudentPortalPage() {
   // Sync ?tab= with browser history so Back/Swipe Back navigates between portal tabs
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const validTabs: PortalTab[] = ['dashboard', 'curriculum', 'classroom', 'notepad', 'codelab', 'assignments'];
+    const validTabs: PortalTab[] = ['dashboard', 'curriculum', 'classroom', 'notepad', 'codelab', 'workspace', 'assignments'];
     const readTabFromUrl = (): PortalTab => {
       const t = new URLSearchParams(window.location.search).get('tab') as PortalTab | null;
       return t && validTabs.includes(t) ? t : 'dashboard';
@@ -443,6 +476,7 @@ export default function StudentPortalPage() {
     { id: 'classroom', label: 'Video Classroom', icon: PlayCircle },
     { id: 'notepad', label: 'Student Notepad', icon: StickyNote },
     { id: 'codelab', label: 'Python Code Lab', icon: Code2 },
+    { id: 'workspace', label: 'Project Workspace', icon: FolderCode },
     { id: 'assignments', label: 'Assignments & Status', icon: ClipboardCheck },
   ];
 
@@ -531,19 +565,66 @@ export default function StudentPortalPage() {
 
           {/* Student Profile Card */}
           {isSidebarExpanded || sidebarOpen ? (
-            <div className="bg-brand-900/70 border border-brand-800 rounded-2xl p-4 space-y-1">
-              <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
-                Verified Student
-              </span>
-              <div className="font-extrabold text-sm text-white truncate">{student.full_name}</div>
-              <div className="text-xs font-mono text-gold-400">{student.tracking_id}</div>
+            <div className="bg-brand-900/70 border border-brand-800 rounded-2xl p-4 space-y-2.5">
+              <div className="flex items-center gap-3">
+                <label className="relative w-12 h-12 rounded-xl overflow-hidden bg-emerald-600/30 border border-emerald-500/40 flex items-center justify-center shrink-0 cursor-pointer group" title="Upload or replace profile photo">
+                  {student.avatar_url || dashboardData?.avatar_url ? (
+                    <img
+                      src={student.avatar_url || dashboardData?.avatar_url}
+                      alt={student.full_name}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <span className="text-gold-400 font-black text-base">
+                      {student.full_name?.charAt(0)?.toUpperCase() || 'S'}
+                    </span>
+                  )}
+                  <span className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+                    <Camera className="w-4 h-4 text-white" />
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handleAvatarUpload}
+                    disabled={uploadingAvatar}
+                    className="hidden"
+                  />
+                </label>
+                <div className="min-w-0">
+                  <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400 block">
+                    Verified Student
+                  </span>
+                  <div className="font-extrabold text-sm text-white truncate">{student.full_name}</div>
+                  <div className="text-xs font-mono text-gold-400">{student.tracking_id}</div>
+                </div>
+              </div>
               <div className="text-[11px] text-slate-400 truncate">{student.institution || student.category}</div>
+              <label className="inline-flex items-center gap-1.5 text-[10px] font-bold text-emerald-300 hover:text-white cursor-pointer">
+                <Camera className="w-3 h-3" />
+                <span>{uploadingAvatar ? 'Uploading...' : student.avatar_url ? 'Change Photo' : 'Upload Photo'}</span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handleAvatarUpload}
+                  disabled={uploadingAvatar}
+                  className="hidden"
+                />
+              </label>
+              {avatarMsg && <div className="text-[10px] text-gold-300 font-semibold">{avatarMsg}</div>}
             </div>
           ) : (
             <div className="hidden lg:flex justify-center" title={student.full_name}>
-              <div className="w-10 h-10 rounded-xl bg-emerald-600/30 border border-emerald-500/40 text-gold-400 font-black text-sm flex items-center justify-center">
-                {student.full_name?.charAt(0)?.toUpperCase() || 'S'}
-              </div>
+              {student.avatar_url || dashboardData?.avatar_url ? (
+                <img
+                  src={student.avatar_url || dashboardData?.avatar_url}
+                  alt={student.full_name}
+                  className="w-10 h-10 rounded-xl object-cover border border-emerald-500/40"
+                />
+              ) : (
+                <div className="w-10 h-10 rounded-xl bg-emerald-600/30 border border-emerald-500/40 text-gold-400 font-black text-sm flex items-center justify-center">
+                  {student.full_name?.charAt(0)?.toUpperCase() || 'S'}
+                </div>
+              )}
             </div>
           )}
 
@@ -630,16 +711,36 @@ export default function StudentPortalPage() {
               <div className="space-y-6">
                 <div className="bg-white border border-slate-200 border-b-4 border-b-slate-300/80 rounded-3xl p-6 shadow-md space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div>
-                      <span className="text-xs font-black uppercase tracking-wider text-emerald-700">
-                        Python 8-Week Mastery Portal
-                      </span>
-                      <h1 className="text-2xl font-black text-slate-900 mt-0.5">
-                        Welcome back, {student.full_name}!
-                      </h1>
-                      <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                        Currently on <strong>Week {summary.current_week}</strong> &bull; {summary.completed_lessons} of {summary.total_lessons} modules completed
-                      </p>
+                    <div className="flex items-center gap-4 min-w-0">
+                      <div className="w-14 h-14 rounded-2xl overflow-hidden bg-brand-900 text-gold-400 font-black text-xl flex items-center justify-center shrink-0 border border-slate-200 shadow-sm">
+                        {student.avatar_url || dashboardData?.avatar_url ? (
+                          <img
+                            src={student.avatar_url || dashboardData?.avatar_url}
+                            alt={student.full_name}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          student.full_name?.charAt(0)?.toUpperCase() || 'S'
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-black uppercase tracking-wider text-emerald-700">
+                            Python 8-Week Mastery Portal
+                          </span>
+                          {dashboardData?.cohort_settings && (
+                            <span className="text-[10px] font-bold bg-emerald-50 border border-emerald-200 text-emerald-800 px-2.5 py-0.5 rounded-full">
+                              {dashboardData.cohort_settings.batch_name} &bull; Weeks 1–{dashboardData.cohort_settings.unlocked_weeks}
+                            </span>
+                          )}
+                        </div>
+                        <h1 className="text-2xl font-black text-slate-900 mt-0.5 truncate">
+                          Welcome back, {student.full_name}!
+                        </h1>
+                        <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                          Currently on <strong>Week {summary.current_week}</strong> &bull; {summary.completed_lessons} of {summary.total_lessons} modules completed
+                        </p>
+                      </div>
                     </div>
                     <button
                       type="button"
@@ -1043,6 +1144,9 @@ export default function StudentPortalPage() {
                 />
               </div>
             )}
+
+            {/* 5B. INDEPENDENT PERSONAL CODING WORKSPACE */}
+            {activeTab === 'workspace' && <StudentProjectWorkspace />}
 
             {/* 6. ASSIGNMENTS & ADMISSION STATUS */}
             {activeTab === 'assignments' && (
