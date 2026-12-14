@@ -724,8 +724,25 @@ export default function PythonQuizPage() {
     };
   };
 
+  const handleBackToLobby = useCallback(() => {
+    setIsQuizFullscreen(false);
+    setShowPreviewGate(false);
+    setQuizStarted(false);
+    setQuizCompleted(false);
+    setCurrentIdx(0);
+    setAnswers({});
+    setTimedOutIds({});
+    setQuestionTimers({});
+    setStreak(0);
+    stopBackgroundMusic();
+    if (typeof document !== 'undefined') {
+      document.body.style.overflow = '';
+    }
+  }, [stopBackgroundMusic]);
+
   const startSession = (mode: 'stage' | 'daily' | 'weekly' | 'blitz', customBlitz?: 'output' | 'traps') => {
     if (!authUser && mode !== 'stage') {
+      setIsQuizFullscreen(false);
       setShowPreviewGate(true);
       return;
     }
@@ -952,6 +969,7 @@ export default function PythonQuizPage() {
       if (key === 'n') {
         e.preventDefault();
         if (!authUser && quizMode === 'stage' && currentIdx >= PREVIEW_LIMIT - 1) {
+          setIsQuizFullscreen(false);
           setShowPreviewGate(true);
           return;
         }
@@ -992,7 +1010,7 @@ export default function PythonQuizPage() {
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    if (isQuizFullscreen) {
+    if (isQuizFullscreen && quizStarted && !quizCompleted && !showPreviewGate) {
       document.body.style.overflow = 'hidden';
     } else {
       document.body.style.overflow = '';
@@ -1000,7 +1018,7 @@ export default function PythonQuizPage() {
     return () => {
       document.body.style.overflow = '';
     };
-  }, [isQuizFullscreen]);
+  }, [isQuizFullscreen, quizStarted, quizCompleted, showPreviewGate]);
 
   const handleShareChallenge = async () => {
     const url = getShareableQuizUrl(false);
@@ -1224,6 +1242,45 @@ export default function PythonQuizPage() {
         ) : questions.length === 0 ? (
           <div className="bg-white border border-slate-200 rounded-3xl p-10 text-center text-sm text-slate-500">
             No quiz questions available right now.
+          </div>
+        ) : showPreviewGate ? (
+          /* 3-QUESTION PREVIEW GATE -> PROMPT GENERAL ACCOUNT SIGN IN */
+          <div className="bg-white border-2 border-emerald-500/40 rounded-3xl p-6 sm:p-8 shadow-2xl text-center space-y-5 animate-in fade-in zoom-in-95 duration-300">
+            <div className="w-14 h-14 rounded-2xl bg-brand-900 text-gold-400 flex items-center justify-center mx-auto shadow">
+              <Lock className="w-7 h-7" />
+            </div>
+            <div className="space-y-2 max-w-md mx-auto">
+              <span className="text-[11px] font-black uppercase tracking-widest text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
+                {quizStarted ? `Preview Complete (${PREVIEW_LIMIT} Questions)` : 'Free Account Required'}
+              </span>
+              <h2 className="text-2xl font-black text-slate-900 pt-1">
+                Sign In to Unlock the Full Quiz
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                Create a free MiraTymz website account (or sign in) to unlock all {questionsPerRound} stage questions, Daily Sprint, Weekly Mastery Cup, and official leaderboard rankings.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <Link
+                href="/account?mode=signup"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm px-6 py-3 rounded-xl shadow transition"
+              >
+                Create Free Account &rarr;
+              </Link>
+              <Link
+                href="/account?mode=signin"
+                className="bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm px-5 py-3 rounded-xl transition"
+              >
+                Sign In
+              </Link>
+              <button
+                type="button"
+                onClick={handleBackToLobby}
+                className="text-xs font-bold text-slate-500 hover:text-slate-800 px-3 py-2 rounded-xl hover:bg-slate-100 transition"
+              >
+                Back to Lobby
+              </button>
+            </div>
           </div>
         ) : !quizStarted ? (
           /* DEDICATED START LOBBY: DAILY + WEEKLY + TOPIC BLITZ + 4 STAGES */
@@ -1805,49 +1862,6 @@ export default function PythonQuizPage() {
               )}
             </div>
           </div>
-        ) : showPreviewGate ? (
-          /* 3-QUESTION PREVIEW GATE -> PROMPT GENERAL ACCOUNT SIGN IN */
-          <div className="bg-white border-2 border-emerald-500/40 rounded-3xl p-6 sm:p-8 shadow-2xl text-center space-y-5 animate-in fade-in zoom-in-95 duration-300">
-            <div className="w-14 h-14 rounded-2xl bg-brand-900 text-gold-400 flex items-center justify-center mx-auto shadow">
-              <Lock className="w-7 h-7" />
-            </div>
-            <div className="space-y-2 max-w-md mx-auto">
-              <span className="text-[11px] font-black uppercase tracking-widest text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
-                Preview Complete ({PREVIEW_LIMIT} Questions)
-              </span>
-              <h2 className="text-2xl font-black text-slate-900 pt-1">
-                Sign In to Unlock the Full Quiz
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Create a free MiraTymz website account (or sign in) to unlock all {questionsPerRound} stage questions, Daily Sprint, Weekly Mastery Cup, and official leaderboard rankings.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center justify-center gap-3">
-              <Link
-                href="/account?mode=signup"
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm px-6 py-3 rounded-xl shadow transition"
-              >
-                Create Free Account &rarr;
-              </Link>
-              <Link
-                href="/account?mode=signin"
-                className="bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm px-5 py-3 rounded-xl transition"
-              >
-                Sign In
-              </Link>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowPreviewGate(false);
-                  setQuizStarted(false);
-                  stopBackgroundMusic();
-                }}
-                className="text-xs font-bold text-slate-500 hover:text-slate-800 px-3 py-2"
-              >
-                Back to Lobby
-              </button>
-            </div>
-          </div>
         ) : currentQuestion ? (
           (() => {
             const questionCard = (
@@ -2087,6 +2101,7 @@ export default function PythonQuizPage() {
                     type="button"
                     onClick={() => {
                       if (!authUser && quizMode === 'stage' && currentIdx >= PREVIEW_LIMIT - 1) {
+                        setIsQuizFullscreen(false);
                         setShowPreviewGate(true);
                         return;
                       }
