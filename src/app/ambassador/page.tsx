@@ -98,23 +98,29 @@ export default function AmbassadorPage() {
               tier: 'Bronze Ambassador',
               req: '2 Verified Paid Enrolments',
               perk: 'Special Ambassador Tuition Perk / Bonus Study Pack',
+              badgeImg: '/images/tiers/bronze.png',
               style: 'border-emerald-200 bg-emerald-50/70 text-emerald-950',
             },
             {
               tier: 'Silver Ambassador',
               req: '5 Verified Paid Enrolments',
               perk: 'Bonus Course Track Access + Certificate Highlight',
+              badgeImg: '/images/tiers/silver.png',
               style: 'border-sky-200 bg-sky-50/70 text-sky-950',
             },
             {
               tier: 'Gold Code Ambassador',
               req: '10+ Verified Paid Enrolments',
               perk: 'Top Mentor Recognition + Portfolio Spotlight',
+              badgeImg: '/images/tiers/gold.png',
               style: 'border-amber-300 bg-amber-50/80 text-amber-950',
             },
           ].map((item) => (
-            <div key={item.tier} className={`rounded-2xl border p-5 space-y-1.5 shadow-sm ${item.style}`}>
-              <div className="text-xs font-black uppercase tracking-wider opacity-75">{item.req}</div>
+            <div key={item.tier} className={`rounded-2xl border border-b-4 p-5 space-y-2 shadow-sm ${item.style}`}>
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-black uppercase tracking-wider opacity-75">{item.req}</div>
+                <img src={item.badgeImg} alt={item.tier} className="w-9 h-9 object-contain shrink-0 drop-shadow-sm" />
+              </div>
               <h3 className="text-base font-black">{item.tier}</h3>
               <p className="text-xs opacity-90 leading-relaxed">{item.perk}</p>
             </div>

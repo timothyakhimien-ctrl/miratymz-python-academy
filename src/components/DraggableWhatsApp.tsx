@@ -1,11 +1,34 @@
 'use client';
 
-import { useState, useRef } from 'react';
-import { MessageCircle, GripVertical } from 'lucide-react';
+import { useState, useRef, useEffect } from 'react';
+import { GripVertical } from 'lucide-react';
 
 export default function DraggableWhatsApp({ whatsappUrl }: { whatsappUrl: string }) {
   const [pos, setPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
+  const anchorRef = useRef<HTMLAnchorElement | null>(null);
+
+  const clampPosition = (x: number, y: number) => {
+    if (typeof window === 'undefined') return { x: 0, y: 0 };
+    const vw = document.documentElement.clientWidth || window.innerWidth;
+    const vh = document.documentElement.clientHeight || window.innerHeight;
+    const elW = anchorRef.current?.offsetWidth || 64;
+    const elH = anchorRef.current?.offsetHeight || 52;
+    const minX = -(vw - elW - 24);
+    const minY = -(vh - elH - 28);
+    return {
+      x: Math.max(Math.min(minX, 0), Math.min(0, x)),
+      y: Math.max(Math.min(minY, 0), Math.min(0, y)),
+    };
+  };
+
+  useEffect(() => {
+    const onResize = () => {
+      setPos((prev) => clampPosition(prev.x, prev.y));
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   const isDraggingRef = useRef(false);
   const movedRef = useRef(false);
@@ -57,12 +80,7 @@ export default function DraggableWhatsApp({ whatsappUrl }: { whatsappUrl: string
       movedRef.current = true;
     }
 
-    const maxLeft = -(typeof window !== 'undefined' ? window.innerWidth - 110 : 300);
-    const maxUp = -(typeof window !== 'undefined' ? window.innerHeight - 90 : 500);
-    const nextX = Math.max(maxLeft, Math.min(12, startRef.current.origX + dx));
-    const nextY = Math.max(maxUp, Math.min(12, startRef.current.origY + dy));
-
-    setPos({ x: nextX, y: nextY });
+    setPos(clampPosition(startRef.current.origX + dx, startRef.current.origY + dy));
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLAnchorElement>) => {
@@ -83,6 +101,7 @@ export default function DraggableWhatsApp({ whatsappUrl }: { whatsappUrl: string
 
   return (
     <a
+      ref={anchorRef}
       href={whatsappUrl}
       target="_blank"
       rel="noopener noreferrer"
@@ -111,7 +130,14 @@ export default function DraggableWhatsApp({ whatsappUrl }: { whatsappUrl: string
         <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-80" />
         <span className="relative inline-flex rounded-full h-2.5 w-2.5 sm:h-3 sm:w-3 bg-white" />
       </span>
-      <MessageCircle className="w-5 h-5 text-white shrink-0" />
+      <span className="w-6 h-6 rounded-full bg-white flex items-center justify-center shrink-0 shadow-sm">
+        <img
+          src="/images/whatsapp-official.svg"
+          alt="WhatsApp"
+          draggable={false}
+          className="w-4 h-4 pointer-events-none"
+        />
+      </span>
       <div className="hidden sm:flex flex-col text-left leading-tight">
         <span className="text-[10px] font-semibold text-emerald-100">Need Help? (Hold &amp; Drag)</span>
         <span className="text-xs font-black tracking-wide whitespace-nowrap">WhatsApp MiraTymz</span>

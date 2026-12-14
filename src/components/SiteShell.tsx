@@ -10,6 +10,7 @@ import BrandIntroOverlay from './BrandIntroOverlay';
 import DraggableWhatsApp from './DraggableWhatsApp';
 import { SantaCapIcon, isChristmasPeriod } from './ChristmasSnow';
 import AmbassadorHubModal from './AmbassadorHubModal';
+import PwaInstallPrompt from './PwaInstallPrompt';
 
 export default function SiteShell({
   children,
@@ -254,49 +255,53 @@ export default function SiteShell({
       </div>
 
       {/* Navigation Header */}
-      <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
+      <header className="sticky top-0 z-50 w-full bg-white/95 backdrop-blur-md border-b border-slate-200">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 min-w-0">
           {/* Logo with Seasonal Christmas Cap (through Dec 30) */}
-          <Link href="/" className="flex items-center gap-2 sm:gap-3 group min-w-0">
-            <div className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-brand-900 border border-brand-700 flex items-center justify-center shadow-md group-hover:bg-brand-800 transition shrink-0">
+          <Link href="/" className="flex items-center gap-2 sm:gap-2.5 group min-w-0">
+            <div className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-visible shrink-0">
               {isChristmasPeriod() && (
-                <SantaCapIcon className="w-6 h-6 absolute -top-3 -right-2 rotate-12 pointer-events-none drop-shadow" />
+                <SantaCapIcon className="w-6 h-6 absolute -top-3 -right-2 rotate-12 pointer-events-none drop-shadow z-10" />
               )}
-              <Terminal className="w-4 h-4 sm:w-5 sm:h-5 text-brand-400" />
+              <img
+                src="/images/miratymz-logo.jpg"
+                alt="MiraTymz Programming Academy Logo"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-cover border border-brand-700/50 shadow-md group-hover:scale-105 transition"
+              />
             </div>
             <div className="flex flex-col min-w-0">
-              <span className="font-extrabold text-sm sm:text-lg tracking-tight text-slate-900 leading-none truncate">
+              <span className="font-extrabold text-sm sm:text-base xl:text-lg tracking-tight text-slate-900 leading-none truncate">
                 MiraTymz
               </span>
-              <span className="text-[8px] sm:text-[10px] uppercase font-bold tracking-wider sm:tracking-widest text-brand-700 truncate mt-0.5">
+              <span className="text-[8px] sm:text-[9px] xl:text-[10px] uppercase font-bold tracking-wider text-brand-700 truncate mt-0.5">
                 Programming Academy
               </span>
             </div>
           </Link>
 
-          {/* Desktop Nav */}
-          <nav className="hidden md:flex items-center gap-6 text-sm font-semibold text-slate-600">
+          {/* Desktop Nav (concise spacing so 1024px–1280px never overflows horizontally) */}
+          <nav className="hidden lg:flex items-center gap-3 xl:gap-4 text-[12px] xl:text-[13px] font-semibold text-slate-600 whitespace-nowrap min-w-0">
             <Link href="/courses" className="hover:text-brand-700 transition font-bold text-brand-800">
-              Course Catalog
+              Courses
             </Link>
             <Link href="/quiz" className="hover:text-gold-600 transition font-bold text-amber-700">
               Python Quiz
             </Link>
             <Link href="/#curriculum" className="hover:text-brand-700 transition">
-              8-Week Curriculum
+              Curriculum
             </Link>
-            <Link href="/#revision-videos" className="hover:text-brand-700 transition">
-              Class Recordings
+            <Link href="/#revision-videos" className="hidden xl:inline hover:text-brand-700 transition">
+              Recordings
             </Link>
             <Link href="/#pricing" className="hover:text-brand-700 transition">
-              Fees &amp; Offers
+              Fees
             </Link>
             <Link href="/ambassador" className="hover:text-emerald-700 transition font-bold text-emerald-700">
               Ambassadors
             </Link>
             <Link
               href="/portal"
-              className="hover:text-emerald-700 transition font-extrabold text-emerald-800 inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl"
+              className="hover:text-emerald-700 transition font-extrabold text-emerald-800 inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-xl"
             >
               <span className="relative flex h-2 w-2">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75" />
@@ -304,21 +309,21 @@ export default function SiteShell({
               </span>
               <span>Student Portal</span>
             </Link>
-            <Link href="/#faq" className="hover:text-brand-700 transition">
+            <Link href="/#faq" className="hidden 2xl:inline hover:text-brand-700 transition">
               FAQ
             </Link>
           </nav>
 
           {/* CTA Buttons */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <a
               href={whatsappUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="hidden lg:inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-2 rounded-xl transition"
+              className="hidden xl:inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-2 rounded-xl transition whitespace-nowrap"
               title="Chat with Admissions Director"
             >
-              <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
+              <img src="/images/whatsapp-official.svg" alt="WhatsApp" className="w-3.5 h-3.5 shrink-0" />
               <span>WhatsApp DM</span>
             </a>
 
@@ -350,7 +355,7 @@ export default function SiteShell({
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={mobileMenuOpen}
-              className="md:hidden px-2.5 py-2 rounded-xl border border-brand-200 bg-brand-50 text-brand-900 hover:bg-brand-100 transition flex items-center gap-1 text-xs font-extrabold"
+              className="lg:hidden px-2.5 py-2 rounded-xl border border-brand-200 bg-brand-50 text-brand-900 hover:bg-brand-100 transition flex items-center gap-1 text-xs font-extrabold"
             >
               {mobileMenuOpen ? (
                 <X className="w-4 h-4" />
@@ -366,7 +371,7 @@ export default function SiteShell({
         </div>
 
         {/* Mobile Quick-Access Strip (Always visible on phones so Portal & Catalog are unmistakable) */}
-        <div className="md:hidden border-t border-slate-100 bg-slate-50/95 px-3 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
+        <div className="lg:hidden w-full max-w-full border-t border-slate-100 bg-slate-50/95 px-3 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
           <Link
             href="/portal"
             className="inline-flex items-center gap-1.5 bg-emerald-600 text-white text-[11px] font-black px-3 py-1.5 rounded-full shadow-sm whitespace-nowrap shrink-0"
@@ -412,7 +417,7 @@ export default function SiteShell({
 
         {/* Compact 2-Column Mobile Navigation Drawer */}
         {mobileMenuOpen && (
-          <div className="md:hidden bg-white border-t border-slate-200 px-3.5 py-3.5 space-y-2.5 shadow-xl animate-in fade-in slide-in-from-top-2 duration-200">
+          <div className="lg:hidden bg-white border-t border-slate-200 px-3.5 py-3.5 space-y-2.5 shadow-xl animate-in fade-in slide-in-from-top-2 duration-200">
             <div className="grid grid-cols-2 gap-2">
               <Link
                 href="/courses"
@@ -550,9 +555,11 @@ export default function SiteShell({
           <div className="grid grid-cols-1 md:grid-cols-4 gap-10 pb-12 border-b border-brand-900/60">
             <div className="space-y-4 md:col-span-2">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-brand-900 border border-brand-700 flex items-center justify-center">
-                  <Terminal className="w-5 h-5 text-brand-400" />
-                </div>
+                <img
+                  src="/images/miratymz-logo.jpg"
+                  alt="MiraTymz Programming Academy"
+                  className="w-10 h-10 rounded-xl object-cover border border-brand-700 shrink-0"
+                />
                 <div className="flex flex-col">
                   <span className="font-extrabold text-lg text-white">MiraTymz Programming Academy</span>
                   <span className="text-[10px] uppercase font-bold tracking-widest text-brand-400">
@@ -599,11 +606,11 @@ export default function SiteShell({
                     href={whatsappUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-2 text-slate-300 hover:text-emerald-400 transition group"
+                    className="flex flex-wrap items-center gap-2 text-slate-300 hover:text-emerald-400 transition group"
                   >
-                    <MessageCircle className="w-4 h-4 text-emerald-400 shrink-0 group-hover:scale-110 transition" />
+                    <img src="/images/whatsapp-official.svg" alt="WhatsApp" className="w-4 h-4 shrink-0 group-hover:scale-110 transition" />
                     <span>+234 816 8575 186</span>
-                    <span className="text-[10px] font-black text-emerald-400 bg-emerald-950/80 px-2 py-0.5 rounded-full border border-emerald-800">
+                    <span className="text-[10px] font-black text-emerald-400 bg-emerald-950/80 px-2 py-0.5 rounded-full border border-emerald-800 whitespace-nowrap">
                       WhatsApp DM &rarr;
                     </span>
                   </a>
@@ -626,7 +633,7 @@ export default function SiteShell({
 
           <div className="pt-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-4">
             <p>&copy; {new Date().getFullYear()} MiraTymz Academy. All rights reserved.</p>
-            <div className="flex items-center gap-6">
+            <div className="flex flex-wrap items-center justify-center sm:justify-end gap-x-5 gap-y-2">
               <Link href="/#curriculum" className="hover:text-slate-300 transition">
                 Curriculum
               </Link>
@@ -649,6 +656,7 @@ export default function SiteShell({
       </footer>
         </>
       )}
+      {!isAdminRoute && <PwaInstallPrompt />}
     </>
   );
 }

@@ -14,6 +14,11 @@ export const metadata: Metadata = {
   title: 'MiraTymz Programming Academy | 8-Week Practical Python Mastery Programme',
   description:
     'MiraTymz Programming Academy — 8-week practical Python training for university undergraduates, secondary school students, and working professionals. Build real software, automation tools, and portfolio projects.',
+  manifest: '/manifest.json',
+  icons: {
+    icon: '/images/miratymz-logo.jpg',
+    apple: '/images/miratymz-logo.jpg',
+  },
   alternates: {
     canonical: `${SITE_URL}/`,
   },

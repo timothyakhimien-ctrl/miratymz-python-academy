@@ -382,7 +382,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
   ];
 
   return (
-    <div className="flex flex-col gap-14 sm:gap-20 overflow-hidden bg-slate-50">
+    <div className="flex flex-col gap-14 sm:gap-20 w-full max-w-full bg-slate-50">
       {/* ============================================================ */}
       {/* 1. CODECADEMY-STYLE SPLIT HERO WITH INTERACTIVE PYTHON LAB   */}
       {/* ============================================================ */}
@@ -415,7 +415,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
             {/* Left Column: Headline & CTAs */}
-            <div className="lg:col-span-6 space-y-6 text-center lg:text-left">
+            <div className="lg:col-span-6 min-w-0 space-y-6 text-center lg:text-left">
               <div className="inline-flex flex-wrap items-center justify-center lg:justify-start gap-2">
                 <span className="inline-flex items-center gap-2 bg-emerald-950/90 border border-emerald-500/40 px-3.5 py-1.5 rounded-full text-xs font-bold text-emerald-300">
                   <Sparkles className="w-3.5 h-3.5 text-gold-400 shrink-0" />
@@ -495,7 +495,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
             </div>
 
             {/* Right Column: Real Editable In-Browser Python IDE (Expandable Fullscreen via Portal) */}
-            <div className="lg:col-span-6" onClick={(e) => e.stopPropagation()}>
+            <div className="lg:col-span-6 min-w-0" onClick={(e) => e.stopPropagation()}>
               {(() => {
                 const ideCard = (
                   <div
@@ -652,7 +652,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
       {/* ============================================================ */}
       {/* 2. EMBEDDED CODECADEMY-STYLE COURSE CATALOG                  */}
       {/* ============================================================ */}
-      <section id="course-catalog" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full scroll-mt-24">
+      <section id="course-catalog" className="w-full min-w-0 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 scroll-mt-24">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
           <div>
             <span className="text-xs font-extrabold uppercase tracking-wider text-brand-700 bg-brand-100 px-3 py-1 rounded-full border border-brand-200">
@@ -782,7 +782,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
       {/* ============================================================ */}
       {/* 3. THREE ENROLLMENT TRACKS & TUITION FEES                    */}
       {/* ============================================================ */}
-      <section id="pricing" className="bg-brand-950 text-white py-14 sm:py-16 scroll-mt-24">
+      <section id="pricing" className="w-full min-w-0 bg-brand-950 text-white py-14 sm:py-16 scroll-mt-24">
         <div id="enrollment-tracks" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 scroll-mt-24">
           <div className="text-center mb-10">
             <span className="text-xs uppercase font-extrabold tracking-widest text-gold-400 block">
@@ -811,10 +811,14 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
                   )}
                 </div>
 
+                <div className="mb-4 rounded-2xl overflow-hidden border border-gold-500/30 h-36 bg-slate-900">
+                  <img
+                    src="/images/track-uniben.jpg"
+                    alt="University of Benin (UNIBEN) Main Gate"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
                 <div className="flex items-center gap-3.5 mt-1">
-                  <div className="w-12 h-12 rounded-2xl bg-gold-500/20 text-gold-400 flex items-center justify-center shrink-0">
-                    <GraduationCap className="w-6 h-6" />
-                  </div>
                   <div>
                     <h3 className="text-xl font-black text-white leading-tight">University Students</h3>
                     <span className="text-xs text-brand-300 font-medium">UNIBEN &amp; Tertiary Undergraduates</span>
@@ -877,10 +881,14 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
                   </span>
                 </div>
 
+                <div className="mb-4 rounded-2xl overflow-hidden border border-emerald-500/30 h-36 bg-slate-900">
+                  <img
+                    src="/images/track-secondary.jpg"
+                    alt="Secondary school students learning Python on whiteboard"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
                 <div className="flex items-center gap-3.5 mt-1">
-                  <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
-                    <SchoolIcon className="w-6 h-6" />
-                  </div>
                   <div>
                     <h3 className="text-xl font-black text-white leading-tight">School Students</h3>
                     <span className="text-xs text-emerald-300 font-medium">Go-Tegs &amp; Area Partner Schools</span>
@@ -940,10 +948,14 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
                   )}
                 </div>
 
+                <div className="mb-4 rounded-2xl overflow-hidden border border-slate-700 h-36 bg-slate-900">
+                  <img
+                    src="/images/track-coding-lab.jpg"
+                    alt="Students coding Python on laptops in class"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
                 <div className="flex items-center gap-3.5 mt-1">
-                  <div className="w-12 h-12 rounded-2xl bg-slate-800 text-slate-300 flex items-center justify-center shrink-0">
-                    <User className="w-6 h-6" />
-                  </div>
                   <div>
                     <h3 className="text-xl font-black text-white leading-tight">General Public</h3>
                     <span className="text-xs text-slate-400 font-medium">Professionals &amp; Career Switchers</span>
@@ -1000,7 +1012,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
       {/* ============================================================ */}
       {/* 4. WHY PYTHON & PORTAL EXPERIENCE                            */}
       {/* ============================================================ */}
-      <section id="why-python" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 scroll-mt-24">
+      <section id="why-python" className="w-full min-w-0 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 scroll-mt-24">
         <div className="text-center max-w-3xl mx-auto mb-10">
           <span className="text-xs font-bold uppercase tracking-wider text-brand-700 bg-brand-100 px-3.5 py-1 rounded-full border border-brand-200">
             Real Software Competence
@@ -1055,7 +1067,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
       {/* ============================================================ */}
       {/* 5. 8-WEEK PROGRESSIVE CURRICULUM                             */}
       {/* ============================================================ */}
-      <section id="curriculum" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 scroll-mt-24">
+      <section id="curriculum" className="w-full min-w-0 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 scroll-mt-24">
         <div className="text-center max-w-3xl mx-auto mb-10">
           <span className="text-xs font-bold uppercase tracking-wider text-brand-700 bg-brand-100 px-3.5 py-1 rounded-full border border-brand-200">
             Structured Syllabus
@@ -1109,7 +1121,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
       {/* ============================================================ */}
       {/* 5A. STUDENT PROJECTS & OUTCOMES SHOWCASE                     */}
       {/* ============================================================ */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
+      <section className="w-full min-w-0 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
         <div className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-10 shadow-sm space-y-6">
           <div className="text-center max-w-2xl mx-auto">
             <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-3.5 py-1 rounded-full border border-emerald-200">
@@ -1183,10 +1195,10 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
       {/* ============================================================ */}
       {/* 5A-2. INTERACTIVE 60-SECOND MINI-LESSON & TRACK COMPARISON   */}
       {/* ============================================================ */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
+      <section className="w-full min-w-0 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Left: 60-Second Guided Mini-Lesson */}
-          <div className="lg:col-span-5 bg-slate-950 text-white rounded-3xl p-6 shadow-xl border border-slate-800 space-y-4">
+          <div className="lg:col-span-5 min-w-0 bg-slate-950 text-white rounded-3xl p-6 shadow-xl border border-slate-800 space-y-4">
             <div className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-gold-400">
               <Sparkles className="w-3.5 h-3.5" />
               <span>Free 60-Second Mini-Lesson</span>
@@ -1246,7 +1258,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
           </div>
 
           {/* Right: Clear Track Comparison + Free Starter Syllabus Capture */}
-          <div className="lg:col-span-7 bg-white border border-slate-200 rounded-3xl p-6 shadow-sm flex flex-col justify-between gap-6">
+          <div className="lg:col-span-7 min-w-0 bg-white border border-slate-200 rounded-3xl p-6 shadow-sm flex flex-col justify-between gap-6">
             <div className="space-y-3">
               <h3 className="text-lg font-black text-slate-900">Compare Enrollment Tracks</h3>
               <div className="overflow-x-auto">
@@ -1363,7 +1375,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
       {/* ============================================================ */}
       {/* 5B. LOCKED REVISION VIDEO GUIDES (8 MODULES)                 */}
       {/* ============================================================ */}
-      <section id="revision-videos" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 scroll-mt-24">
+      <section id="revision-videos" className="w-full min-w-0 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 scroll-mt-24">
         <div className="text-center max-w-3xl mx-auto mb-8">
           <span className="text-xs font-bold uppercase tracking-wider text-amber-800 bg-amber-100 px-3.5 py-1 rounded-full border border-amber-200 inline-flex items-center gap-1.5">
             <Lock className="w-3.5 h-3.5" />
@@ -1413,7 +1425,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
       {/* ============================================================ */}
       {/* 6. FAQ SECTION                                               */}
       {/* ============================================================ */}
-      <section id="faq" className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pb-10 scroll-mt-24 w-full">
+      <section id="faq" className="w-full min-w-0 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pb-10 scroll-mt-24">
         <div className="text-center mb-10">
           <span className="text-xs font-bold uppercase tracking-wider text-brand-700 bg-brand-100 px-3.5 py-1 rounded-full border border-brand-200">
             Questions &amp; Answers
