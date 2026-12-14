@@ -382,7 +382,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
   ];
 
   return (
-    <div className="flex flex-col gap-14 sm:gap-20 w-full max-w-full bg-slate-50">
+    <div className="flex flex-col gap-12 sm:gap-16 w-full max-w-full bg-slate-50">
       {/* ============================================================ */}
       {/* 1. CODECADEMY-STYLE SPLIT HERO WITH INTERACTIVE PYTHON LAB   */}
       {/* ============================================================ */}
@@ -460,7 +460,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
                   </span>
                   <Code2 className="w-4 h-4 shrink-0" />
                   <span>Student Portal</span>
-                  <ArrowRight className="w-4 h-4 animate-bounce shrink-0" />
+                  <ArrowRight className="w-4 h-4 shrink-0" />
                 </Link>
 
                 <button
@@ -1090,11 +1090,15 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 mb-2 md:hidden">
+          <span>Swipe modules horizontally &rarr;</span>
+          <span>{curriculum.length} Weeks</span>
+        </div>
+        <div className="flex overflow-x-auto snap-x snap-mandatory gap-4 pb-3 -mx-4 px-4 md:mx-0 md:px-0 md:pb-0 md:grid md:grid-cols-2 lg:grid-cols-4 md:gap-5 md:overflow-visible">
           {curriculum.map((item, index) => (
             <div
               key={index}
-              className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm hover:border-brand-500 transition flex flex-col justify-between"
+              className="w-[80vw] max-w-[300px] shrink-0 snap-start md:w-auto md:max-w-none bg-white border border-slate-200 rounded-2xl p-5 shadow-sm hover:border-brand-500 transition flex flex-col justify-between"
             >
               <div>
                 <div className="flex items-center justify-between mb-2">
@@ -1389,13 +1393,17 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 mb-2 sm:hidden">
+          <span>Swipe recordings horizontally &rarr;</span>
+          <span>{curriculum.length} Guides</span>
+        </div>
+        <div className="flex overflow-x-auto snap-x snap-mandatory gap-3.5 pb-3 -mx-4 px-4 sm:mx-0 sm:px-0 sm:pb-0 sm:grid sm:grid-cols-2 lg:grid-cols-4 sm:gap-4 sm:overflow-visible">
           {curriculum.map((item, idx) => (
             <button
               key={idx}
               type="button"
               onClick={() => setLockedVideoModal({ week: item.week, title: item.title })}
-              className="group text-left bg-slate-950 border border-slate-800 hover:border-gold-500/70 rounded-2xl overflow-hidden shadow-md transition-all hover:-translate-y-1 flex flex-col justify-between"
+              className="w-[72vw] max-w-[260px] shrink-0 snap-start sm:w-auto sm:max-w-none group text-left bg-slate-950 border border-slate-800 hover:border-gold-500/70 rounded-2xl overflow-hidden shadow-md transition-all hover:-translate-y-1 flex flex-col justify-between"
             >
               <div className="relative aspect-video bg-gradient-to-br from-brand-950 via-slate-900 to-emerald-950 flex flex-col items-center justify-center p-4 text-center">
                 <div className="w-11 h-11 rounded-full bg-black/60 border border-gold-400/50 text-gold-400 flex items-center justify-center group-hover:scale-110 transition shadow-lg">
