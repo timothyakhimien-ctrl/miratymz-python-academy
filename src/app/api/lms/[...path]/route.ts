@@ -292,12 +292,15 @@ async function handleRequest(request: Request, context: { params: { path: string
         }
         const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
         if (file.size > MAX_AVATAR_BYTES) {
-          return NextResponse.json({ error: 'Profile photo must be under 2MB.' }, { status: 400 });
+          return NextResponse.json({ error: 'Image exceeds the 2MB limit.' }, { status: 400 });
         }
         const mime = (file.type || '').toLowerCase();
-        const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+        const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
         if (!allowed.includes(mime)) {
-          return NextResponse.json({ error: 'Only JPG, PNG, or WebP images are allowed.' }, { status: 400 });
+          return NextResponse.json(
+            { error: 'Unsupported image format. Please upload JPG, PNG or WebP.' },
+            { status: 400 }
+          );
         }
 
         const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
@@ -305,22 +308,31 @@ async function handleRequest(request: Request, context: { params: { path: string
         const bucketName = 'student-avatars';
         await supabase.storage.createBucket(bucketName, { public: true }).catch(() => {});
 
-        const filePath = `${authedTrackingId}-${Date.now()}.${ext}`;
+        const filePath = `${authedTrackingId}/${authedTrackingId}-${Date.now()}.${ext}`;
         const bytes = new Uint8Array(await file.arrayBuffer());
         const { error: upErr } = await supabase.storage.from(bucketName).upload(filePath, bytes, {
-          contentType: mime,
+          contentType: mime === 'image/jpg' ? 'image/jpeg' : mime,
           upsert: true,
         });
         if (upErr) {
-          return NextResponse.json({ error: 'Could not upload profile photo right now.' }, { status: 500 });
+          return NextResponse.json({ error: 'Upload failed. Please try again.' }, { status: 500 });
         }
         const { data: pubData } = supabase.storage.from(bucketName).getPublicUrl(filePath);
         const avatarUrl = pubData.publicUrl;
 
         const state = await getLmsState();
         if (!state.student_avatars) state.student_avatars = {};
+        const prevUrl = state.student_avatars[authedTrackingId];
         state.student_avatars[authedTrackingId] = avatarUrl;
         await saveLmsState(state);
+
+        // Safely remove the previous avatar object after the new one is persisted
+        if (prevUrl && prevUrl !== avatarUrl && prevUrl.includes(`/${bucketName}/`)) {
+          const oldPath = prevUrl.split(`/${bucketName}/`)[1]?.split('?')[0];
+          if (oldPath) {
+            await supabase.storage.from(bucketName).remove([oldPath]).catch(() => {});
+          }
+        }
 
         return NextResponse.json({ success: true, avatar_url: avatarUrl });
       }

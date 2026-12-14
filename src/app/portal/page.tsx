@@ -32,6 +32,7 @@ import {
 import PyodideRunner from '@/components/PyodideRunner';
 import AmbassadorHubModal from '@/components/AmbassadorHubModal';
 import StudentProjectWorkspace from '@/components/StudentProjectWorkspace';
+import StudentAvatarModal from '@/components/StudentAvatarModal';
 
 interface StudentSession {
   tracking_id: string;
@@ -95,33 +96,15 @@ export default function StudentPortalPage() {
   const [savingNote, setSavingNote] = useState(false);
   const [noteSavedMsg, setNoteSavedMsg] = useState('');
 
-  // Student Profile Picture Upload
-  const [uploadingAvatar, setUploadingAvatar] = useState(false);
-  const [avatarMsg, setAvatarMsg] = useState('');
+  // Student Profile Picture Modal & Toast
+  const [avatarModalOpen, setAvatarModalOpen] = useState(false);
+  const [avatarToast, setAvatarToast] = useState('');
 
-  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploadingAvatar(true);
-    setAvatarMsg('');
-    try {
-      const formData = new FormData();
-      formData.append('file', file);
-      const res = await fetch('/api/lms/portal/avatar', {
-        method: 'POST',
-        credentials: 'include',
-        body: formData,
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not upload photo.');
-      setStudent((prev) => (prev ? { ...prev, avatar_url: data.avatar_url } : prev));
-      setAvatarMsg('Profile photo updated!');
-    } catch (err: any) {
-      setAvatarMsg(err.message || 'Upload failed.');
-    } finally {
-      setUploadingAvatar(false);
-      e.target.value = '';
-    }
+  const handleAvatarSuccess = (newUrl: string) => {
+    setStudent((prev) => (prev ? { ...prev, avatar_url: newUrl } : prev));
+    setDashboardData((prev: any) => (prev ? { ...prev, avatar_url: newUrl } : prev));
+    setAvatarToast('Profile photo updated successfully.');
+    setTimeout(() => setAvatarToast(''), 4000);
   };
 
   // Verify live HttpOnly signed session cookie on mount (never trust localStorage alone)
@@ -489,13 +472,54 @@ export default function StudentPortalPage() {
 
   const isSidebarExpanded = sidebarPinned || sidebarHovered || sidebarOpen;
 
+  const activeAvatarUrl = student.avatar_url || dashboardData?.avatar_url || null;
+  const studentInitials =
+    student.full_name
+      .split(' ')
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((n) => n[0]?.toUpperCase())
+      .join('') || 'S';
+
   return (
     <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-slate-100 flex flex-col lg:flex-row">
+      {avatarToast && (
+        <div
+          role="status"
+          className="fixed bottom-5 right-5 z-[9996] bg-slate-950 text-white border border-emerald-500/40 px-4 py-3 rounded-2xl shadow-2xl text-xs font-bold flex items-center gap-2 animate-in fade-in slide-in-from-bottom-3 duration-200"
+        >
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>{avatarToast}</span>
+        </div>
+      )}
+
+      <StudentAvatarModal
+        open={avatarModalOpen}
+        currentAvatarUrl={activeAvatarUrl}
+        studentName={student.full_name}
+        onClose={() => setAvatarModalOpen(false)}
+        onSuccess={handleAvatarSuccess}
+      />
+
       {/* Mobile Portal Top Bar */}
       <div className="lg:hidden bg-brand-950 text-white px-4 py-3 flex items-center justify-between border-b border-brand-800 sticky top-0 z-30">
-        <div className="min-w-0">
-          <div className="text-xs font-black text-gold-400 uppercase tracking-wider">Student Portal</div>
-          <div className="text-sm font-bold truncate">{student.full_name}</div>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <button
+            type="button"
+            onClick={() => setAvatarModalOpen(true)}
+            title="Update profile photo"
+            className="relative w-9 h-9 rounded-full overflow-hidden bg-gradient-to-br from-emerald-600 to-brand-700 border border-emerald-400/50 flex items-center justify-center shrink-0"
+          >
+            {activeAvatarUrl ? (
+              <img src={activeAvatarUrl} alt={student.full_name} className="w-full h-full object-cover" />
+            ) : (
+              <span className="text-xs font-black text-white">{studentInitials}</span>
+            )}
+          </button>
+          <div className="min-w-0">
+            <div className="text-[10px] font-black text-gold-400 uppercase tracking-wider">Student Portal</div>
+            <div className="text-sm font-bold truncate">{student.full_name}</div>
+          </div>
         </div>
         <button
           type="button"
@@ -565,31 +589,27 @@ export default function StudentPortalPage() {
 
           {/* Student Profile Card */}
           {isSidebarExpanded || sidebarOpen ? (
-            <div className="bg-brand-900/70 border border-brand-800 rounded-2xl p-4 space-y-2.5">
+            <div className="bg-brand-900/70 border border-brand-800 rounded-2xl p-4 space-y-2">
               <div className="flex items-center gap-3">
-                <label className="relative w-12 h-12 rounded-xl overflow-hidden bg-emerald-600/30 border border-emerald-500/40 flex items-center justify-center shrink-0 cursor-pointer group" title="Upload or replace profile photo">
-                  {student.avatar_url || dashboardData?.avatar_url ? (
+                <button
+                  type="button"
+                  onClick={() => setAvatarModalOpen(true)}
+                  title="Update profile photo"
+                  className="relative w-12 h-12 rounded-full bg-gradient-to-br from-emerald-600 to-brand-800 border-2 border-emerald-400/50 flex items-center justify-center shrink-0 group focus:outline-none focus:ring-2 focus:ring-gold-400"
+                >
+                  {activeAvatarUrl ? (
                     <img
-                      src={student.avatar_url || dashboardData?.avatar_url}
+                      src={activeAvatarUrl}
                       alt={student.full_name}
-                      className="w-full h-full object-cover"
+                      className="w-full h-full rounded-full object-cover"
                     />
                   ) : (
-                    <span className="text-gold-400 font-black text-base">
-                      {student.full_name?.charAt(0)?.toUpperCase() || 'S'}
-                    </span>
+                    <span className="text-white font-black text-sm">{studentInitials}</span>
                   )}
-                  <span className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
-                    <Camera className="w-4 h-4 text-white" />
+                  <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-white text-brand-950 border border-slate-200 shadow flex items-center justify-center group-hover:scale-110 transition">
+                    <Camera className="w-3 h-3" />
                   </span>
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={handleAvatarUpload}
-                    disabled={uploadingAvatar}
-                    className="hidden"
-                  />
-                </label>
+                </button>
                 <div className="min-w-0">
                   <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400 block">
                     Verified Student
@@ -599,32 +619,24 @@ export default function StudentPortalPage() {
                 </div>
               </div>
               <div className="text-[11px] text-slate-400 truncate">{student.institution || student.category}</div>
-              <label className="inline-flex items-center gap-1.5 text-[10px] font-bold text-emerald-300 hover:text-white cursor-pointer">
-                <Camera className="w-3 h-3" />
-                <span>{uploadingAvatar ? 'Uploading...' : student.avatar_url ? 'Change Photo' : 'Upload Photo'}</span>
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={handleAvatarUpload}
-                  disabled={uploadingAvatar}
-                  className="hidden"
-                />
-              </label>
-              {avatarMsg && <div className="text-[10px] text-gold-300 font-semibold">{avatarMsg}</div>}
             </div>
           ) : (
             <div className="hidden lg:flex justify-center" title={student.full_name}>
-              {student.avatar_url || dashboardData?.avatar_url ? (
-                <img
-                  src={student.avatar_url || dashboardData?.avatar_url}
-                  alt={student.full_name}
-                  className="w-10 h-10 rounded-xl object-cover border border-emerald-500/40"
-                />
-              ) : (
-                <div className="w-10 h-10 rounded-xl bg-emerald-600/30 border border-emerald-500/40 text-gold-400 font-black text-sm flex items-center justify-center">
-                  {student.full_name?.charAt(0)?.toUpperCase() || 'S'}
-                </div>
-              )}
+              <button
+                type="button"
+                onClick={() => setAvatarModalOpen(true)}
+                className="relative w-10 h-10 rounded-full bg-gradient-to-br from-emerald-600 to-brand-800 border border-emerald-500/40 text-white font-black text-xs flex items-center justify-center"
+              >
+                {activeAvatarUrl ? (
+                  <img
+                    src={activeAvatarUrl}
+                    alt={student.full_name}
+                    className="w-full h-full rounded-full object-cover"
+                  />
+                ) : (
+                  studentInitials
+                )}
+              </button>
             </div>
           )}
 
@@ -712,17 +724,25 @@ export default function StudentPortalPage() {
                 <div className="bg-white border border-slate-200 border-b-4 border-b-slate-300/80 rounded-3xl p-6 shadow-md space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="flex items-center gap-4 min-w-0">
-                      <div className="w-14 h-14 rounded-2xl overflow-hidden bg-brand-900 text-gold-400 font-black text-xl flex items-center justify-center shrink-0 border border-slate-200 shadow-sm">
-                        {student.avatar_url || dashboardData?.avatar_url ? (
+                      <button
+                        type="button"
+                        onClick={() => setAvatarModalOpen(true)}
+                        title="Edit profile photo"
+                        className="relative w-14 h-14 rounded-full bg-gradient-to-br from-emerald-600 to-brand-900 text-white font-black text-lg flex items-center justify-center shrink-0 border-2 border-slate-200 shadow-sm group"
+                      >
+                        {activeAvatarUrl ? (
                           <img
-                            src={student.avatar_url || dashboardData?.avatar_url}
+                            src={activeAvatarUrl}
                             alt={student.full_name}
-                            className="w-full h-full object-cover"
+                            className="w-full h-full rounded-full object-cover"
                           />
                         ) : (
-                          student.full_name?.charAt(0)?.toUpperCase() || 'S'
+                          studentInitials
                         )}
-                      </div>
+                        <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-white text-brand-900 border border-slate-300 shadow flex items-center justify-center group-hover:scale-110 transition">
+                          <Camera className="w-3 h-3" />
+                        </span>
+                      </button>
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-xs font-black uppercase tracking-wider text-emerald-700">
