@@ -238,12 +238,12 @@ export default function SiteShell({
       {!hidePublicChrome && (
         <>
           {/* Top Notification Bar with Live Urgency Countdown */}
-      <div className="bg-gradient-to-r from-brand-950 via-slate-900 to-brand-950 text-brand-300 text-xs py-2 px-3 text-center font-medium border-b border-brand-900/60 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 leading-tight">
+      <div className="bg-slate-950 text-brand-200 text-xs py-2 px-3 text-center font-medium border-b border-slate-800 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 leading-tight">
         {!timeLeft.isExpired ? (
           <>
-            <span className="bg-amber-500 text-brand-950 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider inline-flex items-center gap-1 shrink-0 animate-pulse">
-              <Flame className="w-3.5 h-3.5 text-red-700 animate-pulse" />
-              <span>🔥 ONLY {promo.slots} SEATS LEFT</span>
+            <span className="bg-amber-400 text-slate-950 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider inline-flex items-center gap-1 shrink-0">
+              <Flame className="w-3 h-3 text-amber-900" />
+              <span>Only {promo.slots} seats left</span>
             </span>
             <span className="text-slate-200">
               UNIBEN 30% Subsidy Active (₦{promo.unibenFee.toLocaleString()}) &bull; Ends In:
@@ -308,7 +308,7 @@ export default function SiteShell({
         </div>
 
         {/* Main Header Row */}
-        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 min-w-0">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4 min-w-0">
           {/* Left: Official Logo & Academy Name */}
           <Link href="/" className="flex items-center gap-2.5 group min-w-0">
             <div className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-visible shrink-0">
@@ -420,10 +420,10 @@ export default function SiteShell({
           </nav>
 
           {/* Right: Primary Highlighted CTA + Mobile Menu Trigger */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <Link
               href="/register"
-              className="bg-brand-800 hover:bg-brand-900 text-white text-xs sm:text-sm font-semibold px-4 sm:px-5 py-2 sm:py-2.5 rounded-xl shadow-sm hover:shadow transition inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="bg-brand-700 hover:bg-brand-800 text-white text-xs sm:text-sm font-semibold px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl shadow-xs hover:shadow-sm transition inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <span>Enroll Now</span>
               <span className="hidden sm:inline">&rarr;</span>
