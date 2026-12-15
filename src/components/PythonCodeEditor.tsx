@@ -108,7 +108,7 @@ const SHARED_CODE_STYLE: React.CSSProperties = {
   WebkitFontSmoothing: 'antialiased',
 };
 
-export default function PythonCodeEditor({
+const PythonCodeEditor = React.memo(function PythonCodeEditor({
   value,
   onChange,
   rows = 10,
@@ -124,6 +124,10 @@ export default function PythonCodeEditor({
   const [expanded, setExpanded] = useState(false);
 
   const lines = useMemo(() => value.split('\n'), [value]);
+  const highlightedLines = useMemo(
+    () => lines.map((line, idx) => highlightPythonLine(line, idx)),
+    [lines]
+  );
 
   // Preserve cursor position & scroll offset across expand/collapse
   const toggleExpand = () => {
@@ -254,9 +258,9 @@ export default function PythonCodeEditor({
             style={{ ...SHARED_CODE_STYLE, paddingRight: '24px' }}
             className="pointer-events-none m-0 p-3 font-mono text-xs sm:text-[13px] whitespace-pre overflow-hidden text-slate-100 h-full w-full"
           >
-            {lines.map((line, idx) => (
+            {highlightedLines.map((rendered, idx) => (
               <div key={idx} className="leading-[22px] min-h-[22px]">
-                {highlightPythonLine(line, idx)}
+                {rendered}
               </div>
             ))}
           </pre>
@@ -299,4 +303,6 @@ export default function PythonCodeEditor({
   }
 
   return editorBox;
-}
+});
+
+export default PythonCodeEditor;

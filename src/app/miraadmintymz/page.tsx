@@ -45,9 +45,13 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { formatNaira } from '@/lib/utils';
-import AdminLmsPanel from '@/components/AdminLmsPanel';
 import { SantaCapIcon, isChristmasPeriod } from '@/components/ChristmasSnow';
+
+const AdminLmsPanel = dynamic(() => import('@/components/AdminLmsPanel'), {
+  ssr: false,
+});
 
 interface SchoolData {
   id: string;

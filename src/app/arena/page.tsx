@@ -31,12 +31,7 @@ import {
   type ArenaTask,
   type ArenaQualityBreakdown,
 } from '@/lib/arenaTasks';
-
-declare global {
-  interface Window {
-    loadPyodide?: (opts?: { indexURL?: string }) => Promise<any>;
-  }
-}
+import { warmupPyodideWorker, evaluateArenaInWorker } from '@/lib/pyodideWorkerClient';
 
 interface TestRunResult {
   label: string;
@@ -167,25 +162,11 @@ export default function CodingArenaPage() {
   }, [started, mode, score]);
 
   const ensurePyodide = async () => {
-    if (pyodideRef.current) return pyodideRef.current;
+    if (pyReady) return;
     setPyLoading(true);
     try {
-      if (!window.loadPyodide) {
-        await new Promise<void>((resolve, reject) => {
-          const s = document.createElement('script');
-          s.src = 'https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';
-          s.async = true;
-          s.onload = () => resolve();
-          s.onerror = () => reject(new Error('Could not load Python sandbox (Pyodide). Check your internet connection.'));
-          document.head.appendChild(s);
-        });
-      }
-      const instance = await window.loadPyodide!({
-        indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.26.2/full/',
-      });
-      pyodideRef.current = instance;
+      await warmupPyodideWorker();
       setPyReady(true);
-      return instance;
     } finally {
       setPyLoading(false);
     }
@@ -224,35 +205,12 @@ export default function CodingArenaPage() {
     setRunning(true);
     setRunError('');
     try {
-      const py = await ensurePyodide();
-      const t0 = performance.now();
+      await ensurePyodide();
+      const { testResults, execMs } = await evaluateArenaInWorker(
+        code,
+        selectedTask.testCases
+      );
 
-      await py.runPythonAsync(code);
-
-      const testResults: TestRunResult[] = [];
-      for (const tc of selectedTask.testCases) {
-        try {
-          const raw = await py.runPythonAsync(`repr(${tc.call})`);
-          const actual = String(raw);
-          testResults.push({
-            label: tc.label,
-            hidden: tc.hidden,
-            passed: actual === tc.expected,
-            expected: tc.hidden ? 'Hidden' : tc.expected,
-            actual: tc.hidden && actual !== tc.expected ? 'Mismatch' : actual,
-          });
-        } catch (err: any) {
-          testResults.push({
-            label: tc.label,
-            hidden: tc.hidden,
-            passed: false,
-            expected: tc.hidden ? 'Hidden' : tc.expected,
-            actual: err?.message ? String(err.message).split('\n').slice(-1)[0] : 'Runtime error',
-          });
-        }
-      }
-
-      const execMs = Math.round(performance.now() - t0);
       const passedCount = testResults.filter((r) => r.passed).length;
       const computed = computeArenaScore(passedCount, testResults.length, execMs, code);
       setResults(testResults);

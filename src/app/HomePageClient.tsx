@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import {
@@ -35,13 +35,7 @@ import type { PublicPromoData } from '@/lib/promo';
 import type { LmsCourse } from '@/lib/lmsStore';
 import PythonCodeEditor from '@/components/PythonCodeEditor';
 import ChristmasSnow, { isChristmasPeriod } from '@/components/ChristmasSnow';
-
-declare global {
-  interface Window {
-    loadPyodide?: (config?: { indexURL?: string }) => Promise<any>;
-    __miratymzPyodide?: any;
-  }
-}
+import { runPythonInWorker } from '@/lib/pyodideWorkerClient';
 
 const HERO_SNIPPETS = [
   {
@@ -110,7 +104,16 @@ export default function HomePageClient({
   const [isHeroIdeFullscreen, setIsHeroIdeFullscreen] = useState(false);
   const [snowBurst, setSnowBurst] = useState<{ x: number; y: number; id: number } | null>(null);
   const [lockedVideoModal, setLockedVideoModal] = useState<{ week: string; title: string } | null>(null);
-  const [mouseGlow, setMouseGlow] = useState<{ x: number; y: number }>({ x: 50, y: 40 });
+  const [christmasActive, setChristmasActive] = useState(false);
+  const heroGlowRef = useRef<HTMLDivElement>(null);
+  const glowRafRef = useRef<number>(0);
+
+  useEffect(() => {
+    setChristmasActive(isChristmasPeriod());
+    return () => {
+      if (glowRafRef.current) cancelAnimationFrame(glowRafRef.current);
+    };
+  }, []);
 
   // Interactive 60-Second Mini-Lesson State
   const [miniSelected, setMiniSelected] = useState<number | null>(null);
@@ -146,54 +149,7 @@ export default function HomePageClient({
       body: JSON.stringify({ event: 'ide_run' }),
     }).catch(() => {});
     try {
-      if (!window.__miratymzPyodide) {
-        if (!window.loadPyodide) {
-          await new Promise<void>((resolve, reject) => {
-            const existing = document.getElementById('pyodide-cdn-script');
-            if (existing) {
-              existing.addEventListener('load', () => resolve());
-              existing.addEventListener('error', () => reject(new Error('Failed to load Pyodide')));
-              return;
-            }
-            const script = document.createElement('script');
-            script.id = 'pyodide-cdn-script';
-            script.src = 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js';
-            script.async = true;
-            script.onload = () => resolve();
-            script.onerror = () => reject(new Error('Could not load Python runtime'));
-            document.head.appendChild(script);
-          });
-        }
-        if (window.loadPyodide) {
-          window.__miratymzPyodide = await window.loadPyodide({
-            indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/',
-          });
-        }
-      }
-
-      const py = window.__miratymzPyodide;
-      try {
-        await py.loadPackagesFromImports(heroCode);
-      } catch {
-        // Ignore pre-load error; exec will report genuine import issues
-      }
-      py.globals.set('__hero_code__', heroCode);
-      const resJson = await py.runPythonAsync(`
-import sys, io, traceback, json
-_out = io.StringIO()
-_err = io.StringIO()
-_o, _e = sys.stdout, sys.stderr
-sys.stdout, sys.stderr = _out, _err
-_tb = ""
-try:
-    exec(__hero_code__, {})
-except Exception:
-    _tb = traceback.format_exc()
-finally:
-    sys.stdout, sys.stderr = _o, _e
-json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
-`);
-      const parsed = JSON.parse(resJson);
+      const parsed = await runPythonInWorker(heroCode);
       setHeroOutput(parsed.stdout || '');
       setHeroError(parsed.stderr || '');
     } catch (err: any) {
@@ -388,25 +344,33 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
       {/* ============================================================ */}
       <section
         onMouseMove={(e) => {
+          const el = heroGlowRef.current;
+          if (!el) return;
           const rect = e.currentTarget.getBoundingClientRect();
           const x = Math.round(((e.clientX - rect.left) / rect.width) * 100);
           const y = Math.round(((e.clientY - rect.top) / rect.height) * 100);
-          setMouseGlow({ x, y });
+          if (glowRafRef.current) cancelAnimationFrame(glowRafRef.current);
+          glowRafRef.current = requestAnimationFrame(() => {
+            el.style.setProperty('--glow-x', `${x}%`);
+            el.style.setProperty('--glow-y', `${y}%`);
+          });
         }}
         onClick={(e) => {
-          if (isChristmasPeriod()) {
+          if (christmasActive) {
             setSnowBurst({ x: e.clientX, y: e.clientY, id: Date.now() });
           }
         }}
         className="relative pt-10 pb-14 sm:pt-16 sm:pb-20 bg-slate-950 text-white border-b border-slate-800 overflow-hidden"
       >
-        {isChristmasPeriod() && <ChristmasSnow burstSignal={snowBurst} />}
-        {/* Subtle mouse-reactive MiraTymz emerald/gold sprinkle glow */}
+        {christmasActive && <ChristmasSnow burstSignal={snowBurst} />}
+        {/* Subtle mouse-reactive MiraTymz emerald/gold sprinkle glow (CSS var, zero React re-renders) */}
         <div
+          ref={heroGlowRef}
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 transition-opacity duration-500"
           style={{
-            background: `radial-gradient(600px circle at ${mouseGlow.x}% ${mouseGlow.y}%, rgba(16, 185, 129, 0.14), rgba(234, 179, 8, 0.05) 40%, transparent 70%)`,
+            background:
+              'radial-gradient(600px circle at var(--glow-x, 50%) var(--glow-y, 40%), rgba(16, 185, 129, 0.14), rgba(234, 179, 8, 0.05) 40%, transparent 70%)',
           }}
         />
         <div className="absolute top-0 right-1/4 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none animate-pulse" />

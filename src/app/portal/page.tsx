@@ -29,10 +29,20 @@ import {
   FolderCode,
   Camera,
 } from 'lucide-react';
-import PyodideRunner from '@/components/PyodideRunner';
-import AmbassadorHubModal from '@/components/AmbassadorHubModal';
-import StudentProjectWorkspace from '@/components/StudentProjectWorkspace';
-import StudentAvatarModal from '@/components/StudentAvatarModal';
+import dynamic from 'next/dynamic';
+
+const PyodideRunner = dynamic(() => import('@/components/PyodideRunner'), {
+  ssr: false,
+});
+const AmbassadorHubModal = dynamic(() => import('@/components/AmbassadorHubModal'), {
+  ssr: false,
+});
+const StudentProjectWorkspace = dynamic(() => import('@/components/StudentProjectWorkspace'), {
+  ssr: false,
+});
+const StudentAvatarModal = dynamic(() => import('@/components/StudentAvatarModal'), {
+  ssr: false,
+});
 
 interface StudentSession {
   tracking_id: string;

@@ -292,7 +292,6 @@ export default function PythonQuizPage() {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [musicPlaying, setMusicPlaying] = useState(false);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
-  const [beatEnergy, setBeatEnergy] = useState(0);
   const [streak, setStreak] = useState(0);
 
   // Daily & Weekly Leaderboards
@@ -316,6 +315,8 @@ export default function PythonQuizPage() {
   const analyserRef = useRef<AnalyserNode | null>(null);
   const sourceConnectedRef = useRef(false);
   const beatRafRef = useRef<number>(0);
+  const quizRootRef = useRef<HTMLDivElement | null>(null);
+  const sfxCacheRef = useRef<Record<string, HTMLAudioElement>>({});
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -407,13 +408,39 @@ export default function PythonQuizPage() {
     (src: string, volume = 0.65) => {
       if (!soundEnabled || typeof window === 'undefined') return;
       try {
-        const sfx = new Audio(src);
+        let base = sfxCacheRef.current[src];
+        if (!base) {
+          base = new Audio(src);
+          base.preload = 'auto';
+          sfxCacheRef.current[src] = base;
+        }
+        // Clone cached element when already playing so rapid clicks never block or drop
+        const sfx = base.paused ? base : (base.cloneNode(true) as HTMLAudioElement);
+        sfx.currentTime = 0;
         sfx.volume = volume;
         sfx.play().catch(() => {});
       } catch {}
     },
     [soundEnabled]
   );
+
+  // Preload quiz sound effects once on mount so first click plays instantaneously
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const sfxPaths = [
+      '/audio/sfx-correct.mp3',
+      '/audio/sfx-wrong.mp3',
+      '/audio/sfx-win.mp3',
+      '/audio/sfx-lowscore.mp3',
+    ];
+    for (const p of sfxPaths) {
+      if (!sfxCacheRef.current[p]) {
+        const a = new Audio(p);
+        a.preload = 'auto';
+        sfxCacheRef.current[p] = a;
+      }
+    }
+  }, []);
 
   const stopVoiceover = useCallback(() => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -432,7 +459,9 @@ export default function PythonQuizPage() {
       bgAudioRef.current.pause();
     }
     setMusicPlaying(false);
-    setBeatEnergy(0);
+    if (quizRootRef.current) {
+      quizRootRef.current.style.setProperty('--beat-scale', '1');
+    }
   }, []);
 
   const startBeatAnalyzer = useCallback(() => {
@@ -467,12 +496,16 @@ export default function PythonQuizPage() {
 
       const tickBeat = () => {
         if (!bgAudioRef.current || bgAudioRef.current.paused) {
-          setBeatEnergy(0);
+          if (quizRootRef.current) {
+            quizRootRef.current.style.setProperty('--beat-scale', '1');
+          }
           return;
         }
         analyser.getByteFrequencyData(data);
         const bass = (data[0] + data[1] + data[2] + data[3]) / (4 * 255);
-        setBeatEnergy(bass);
+        if (quizRootRef.current) {
+          quizRootRef.current.style.setProperty('--beat-scale', (1 + bass * 0.1).toFixed(3));
+        }
         beatRafRef.current = requestAnimationFrame(tickBeat);
       };
 
@@ -1068,11 +1101,11 @@ export default function PythonQuizPage() {
 
   const rank = getRankBadge();
   const beatScaleStyle = musicPlaying
-    ? { transform: `scale(${(1 + beatEnergy * 0.1).toFixed(3)})` }
+    ? { transform: 'scale(var(--beat-scale, 1))' }
     : undefined;
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-20 relative overflow-x-hidden">
+    <div ref={quizRootRef} className="min-h-screen bg-slate-50 pb-20 relative overflow-x-hidden">
       {quizCompleted && <ConfettiCelebration />}
       {milestoneToast && (
         <div
