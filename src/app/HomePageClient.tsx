@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import {
@@ -35,13 +35,8 @@ import type { PublicPromoData } from '@/lib/promo';
 import type { LmsCourse } from '@/lib/lmsStore';
 import PythonCodeEditor from '@/components/PythonCodeEditor';
 import ChristmasSnow, { isChristmasPeriod } from '@/components/ChristmasSnow';
-
-declare global {
-  interface Window {
-    loadPyodide?: (config?: { indexURL?: string }) => Promise<any>;
-    __miratymzPyodide?: any;
-  }
-}
+import { runPythonInWorker } from '@/lib/pyodideWorkerClient';
+import { SectionHeading } from '@/components/ui/SectionHeading';
 
 const HERO_SNIPPETS = [
   {
@@ -110,7 +105,16 @@ export default function HomePageClient({
   const [isHeroIdeFullscreen, setIsHeroIdeFullscreen] = useState(false);
   const [snowBurst, setSnowBurst] = useState<{ x: number; y: number; id: number } | null>(null);
   const [lockedVideoModal, setLockedVideoModal] = useState<{ week: string; title: string } | null>(null);
-  const [mouseGlow, setMouseGlow] = useState<{ x: number; y: number }>({ x: 50, y: 40 });
+  const [christmasActive, setChristmasActive] = useState(false);
+  const heroGlowRef = useRef<HTMLDivElement>(null);
+  const glowRafRef = useRef<number>(0);
+
+  useEffect(() => {
+    setChristmasActive(isChristmasPeriod());
+    return () => {
+      if (glowRafRef.current) cancelAnimationFrame(glowRafRef.current);
+    };
+  }, []);
 
   // Interactive 60-Second Mini-Lesson State
   const [miniSelected, setMiniSelected] = useState<number | null>(null);
@@ -146,54 +150,7 @@ export default function HomePageClient({
       body: JSON.stringify({ event: 'ide_run' }),
     }).catch(() => {});
     try {
-      if (!window.__miratymzPyodide) {
-        if (!window.loadPyodide) {
-          await new Promise<void>((resolve, reject) => {
-            const existing = document.getElementById('pyodide-cdn-script');
-            if (existing) {
-              existing.addEventListener('load', () => resolve());
-              existing.addEventListener('error', () => reject(new Error('Failed to load Pyodide')));
-              return;
-            }
-            const script = document.createElement('script');
-            script.id = 'pyodide-cdn-script';
-            script.src = 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js';
-            script.async = true;
-            script.onload = () => resolve();
-            script.onerror = () => reject(new Error('Could not load Python runtime'));
-            document.head.appendChild(script);
-          });
-        }
-        if (window.loadPyodide) {
-          window.__miratymzPyodide = await window.loadPyodide({
-            indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/',
-          });
-        }
-      }
-
-      const py = window.__miratymzPyodide;
-      try {
-        await py.loadPackagesFromImports(heroCode);
-      } catch {
-        // Ignore pre-load error; exec will report genuine import issues
-      }
-      py.globals.set('__hero_code__', heroCode);
-      const resJson = await py.runPythonAsync(`
-import sys, io, traceback, json
-_out = io.StringIO()
-_err = io.StringIO()
-_o, _e = sys.stdout, sys.stderr
-sys.stdout, sys.stderr = _out, _err
-_tb = ""
-try:
-    exec(__hero_code__, {})
-except Exception:
-    _tb = traceback.format_exc()
-finally:
-    sys.stdout, sys.stderr = _o, _e
-json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
-`);
-      const parsed = JSON.parse(resJson);
+      const parsed = await runPythonInWorker(heroCode);
       setHeroOutput(parsed.stdout || '');
       setHeroError(parsed.stderr || '');
     } catch (err: any) {
@@ -388,28 +345,36 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
       {/* ============================================================ */}
       <section
         onMouseMove={(e) => {
+          const el = heroGlowRef.current;
+          if (!el) return;
           const rect = e.currentTarget.getBoundingClientRect();
           const x = Math.round(((e.clientX - rect.left) / rect.width) * 100);
           const y = Math.round(((e.clientY - rect.top) / rect.height) * 100);
-          setMouseGlow({ x, y });
+          if (glowRafRef.current) cancelAnimationFrame(glowRafRef.current);
+          glowRafRef.current = requestAnimationFrame(() => {
+            el.style.setProperty('--glow-x', `${x}%`);
+            el.style.setProperty('--glow-y', `${y}%`);
+          });
         }}
         onClick={(e) => {
-          if (isChristmasPeriod()) {
+          if (christmasActive) {
             setSnowBurst({ x: e.clientX, y: e.clientY, id: Date.now() });
           }
         }}
         className="relative pt-10 pb-14 sm:pt-16 sm:pb-20 bg-slate-950 text-white border-b border-slate-800 overflow-hidden"
       >
-        {isChristmasPeriod() && <ChristmasSnow burstSignal={snowBurst} />}
-        {/* Subtle mouse-reactive MiraTymz emerald/gold sprinkle glow */}
+        {christmasActive && <ChristmasSnow burstSignal={snowBurst} />}
+        {/* Subtle mouse-reactive MiraTymz emerald/gold sprinkle glow (CSS var, zero React re-renders) */}
         <div
+          ref={heroGlowRef}
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 transition-opacity duration-500"
           style={{
-            background: `radial-gradient(600px circle at ${mouseGlow.x}% ${mouseGlow.y}%, rgba(16, 185, 129, 0.14), rgba(234, 179, 8, 0.05) 40%, transparent 70%)`,
+            background:
+              'radial-gradient(600px circle at var(--glow-x, 50%) var(--glow-y, 40%), rgba(16, 185, 129, 0.14), rgba(234, 179, 8, 0.05) 40%, transparent 70%)',
           }}
         />
-        <div className="absolute top-0 right-1/4 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none animate-pulse" />
+        <div className="absolute top-0 right-1/4 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute bottom-0 left-10 w-80 h-80 bg-gold-500/10 rounded-full blur-3xl pointer-events-none" />
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
@@ -652,50 +617,44 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
       {/* ============================================================ */}
       {/* 2. EMBEDDED CODECADEMY-STYLE COURSE CATALOG                  */}
       {/* ============================================================ */}
-      <section id="course-catalog" className="w-full min-w-0 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 scroll-mt-24">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
-          <div>
-            <span className="text-xs font-extrabold uppercase tracking-wider text-brand-700 bg-brand-100 px-3 py-1 rounded-full border border-brand-200">
-              Course Catalog
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 mt-3 tracking-tight">
-              Explore Our Learning Tracks
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-600 mt-1 max-w-2xl">
-              Start immediately with our flagship Python Mastery programme, or join the priority waitlist for upcoming career tracks.
-            </p>
-          </div>
+      <section id="course-catalog" className="ui-container w-full min-w-0 scroll-mt-24">
+        <SectionHeading
+          eyebrow="Course Catalog"
+          title="Explore Our Learning Tracks"
+          subtitle="Start immediately with our flagship Python Mastery programme, or join the priority waitlist for upcoming career tracks."
+          className="mb-8"
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              {[
+                { id: 'all', label: `All (${courses.length})` },
+                { id: 'available', label: `Available (${courses.filter((c) => c.is_available).length})` },
+                { id: 'upcoming', label: `Coming Soon (${courses.filter((c) => !c.is_available).length})` },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setCatalogFilter(tab.id as any)}
+                  className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition border ${
+                    catalogFilter === tab.id
+                      ? 'bg-brand-800 text-white border-brand-800 shadow-xs'
+                      : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:text-slate-900'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          }
+        />
 
-          <div className="flex flex-wrap items-center gap-2">
-            {[
-              { id: 'all', label: `All (${courses.length})` },
-              { id: 'available', label: `Available (${courses.filter((c) => c.is_available).length})` },
-              { id: 'upcoming', label: `Coming Soon (${courses.filter((c) => !c.is_available).length})` },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setCatalogFilter(tab.id as any)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition ${
-                  catalogFilter === tab.id
-                    ? 'bg-brand-900 text-white shadow'
-                    : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {filteredCourses.map((course) => (
             <div
               key={course.id}
-              className={`rounded-3xl p-6 sm:p-7 flex flex-col justify-between transition shadow-sm border-2 ${
+              className={`rounded-2xl p-6 sm:p-7 flex flex-col justify-between transition bg-white border ${
                 course.is_available
-                  ? 'bg-white border-emerald-500 shadow-emerald-950/5'
-                  : 'bg-white border-slate-200'
+                  ? 'border-brand-300 ring-1 ring-brand-500/15 shadow-xs'
+                  : 'border-slate-200/90 shadow-xs'
               }`}
             >
               <div className="space-y-3.5">
@@ -1067,22 +1026,19 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
       {/* ============================================================ */}
       {/* 5. 8-WEEK PROGRESSIVE CURRICULUM                             */}
       {/* ============================================================ */}
-      <section id="curriculum" className="w-full min-w-0 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 scroll-mt-24">
-        <div className="text-center max-w-3xl mx-auto mb-10">
-          <span className="text-xs font-bold uppercase tracking-wider text-brand-700 bg-brand-100 px-3.5 py-1 rounded-full border border-brand-200">
-            Structured Syllabus
-          </span>
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-3 tracking-tight">
-            The 8-Week Practical Learning Roadmap
-          </h2>
-          <p className="text-slate-600 mt-2 text-xs sm:text-sm leading-relaxed">
-            Step-by-step progression taking you from beginner concepts to building complete applications.
-          </p>
-          <div className="mt-4 flex justify-center">
+      <section id="curriculum" className="ui-container w-full min-w-0 py-2 scroll-mt-24">
+        <div className="mb-10 space-y-4">
+          <SectionHeading
+            eyebrow="Structured Syllabus"
+            title="The 8-Week Practical Learning Roadmap"
+            subtitle="Step-by-step progression taking you from beginner concepts to building complete applications."
+            align="center"
+          />
+          <div className="flex justify-center">
             <button
               type="button"
               onClick={() => setShowGuideModal(true)}
-              className="inline-flex items-center gap-2 bg-brand-900 hover:bg-brand-800 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-sm transition"
+              className="ui-btn-primary text-xs px-4 py-2.5"
             >
               <FileText className="w-4 h-4 text-gold-400" />
               <span>Course Guide PDF (Paid Students)</span>
@@ -1098,7 +1054,7 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
           {curriculum.map((item, index) => (
             <div
               key={index}
-              className="w-[80vw] max-w-[300px] shrink-0 snap-start md:w-auto md:max-w-none bg-white border border-slate-200 rounded-2xl p-5 shadow-sm hover:border-brand-500 transition flex flex-col justify-between"
+              className="w-[80vw] max-w-[300px] shrink-0 snap-start md:w-auto md:max-w-none bg-white border border-slate-200/90 rounded-xl p-5 shadow-xs hover:border-brand-400 transition flex flex-col justify-between"
             >
               <div>
                 <div className="flex items-center justify-between mb-2">
@@ -1433,20 +1389,18 @@ json.dumps({"stdout": _out.getvalue(), "stderr": _err.getvalue() + _tb})
       {/* ============================================================ */}
       {/* 6. FAQ SECTION                                               */}
       {/* ============================================================ */}
-      <section id="faq" className="w-full min-w-0 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pb-10 scroll-mt-24">
-        <div className="text-center mb-10">
-          <span className="text-xs font-bold uppercase tracking-wider text-brand-700 bg-brand-100 px-3.5 py-1 rounded-full border border-brand-200">
-            Questions &amp; Answers
-          </span>
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-3 tracking-tight">
-            Frequently Asked Questions
-          </h2>
-        </div>
+      <section id="faq" className="ui-container max-w-4xl w-full min-w-0 pb-10 scroll-mt-24">
+        <SectionHeading
+          eyebrow="Questions & Answers"
+          title="Frequently Asked Questions"
+          align="center"
+          className="mb-10"
+        />
 
-        <div className="space-y-4">
+        <div className="space-y-3">
           {faqs.map((faq, idx) => (
-            <div key={idx} className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
-              <h3 className="font-extrabold text-sm sm:text-base text-slate-900 flex items-start gap-2.5">
+            <div key={idx} className="bg-white border border-slate-200/90 rounded-xl p-5 shadow-xs">
+              <h3 className="font-bold text-sm sm:text-base text-slate-900 flex items-start gap-2.5">
                 <HelpCircle className="w-4 h-4 text-brand-700 shrink-0 mt-1" />
                 <span>{faq.q}</span>
               </h3>

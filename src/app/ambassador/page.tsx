@@ -3,6 +3,9 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Award, Check, Copy, Share2, Users, Sparkles, Loader2, ArrowRight, ShieldCheck } from 'lucide-react';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { SurfaceCard } from '@/components/ui/SurfaceCard';
+import { LoadingState, InlineAlert } from '@/components/ui/StateFeedback';
 
 export default function AmbassadorPage() {
   const [nameInput, setNameInput] = useState('');
@@ -75,22 +78,14 @@ export default function AmbassadorPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 pb-20">
-      <section className="bg-gradient-to-br from-brand-950 via-slate-900 to-emerald-950 text-white py-12 sm:py-16 border-b border-slate-800">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 text-center space-y-4">
-          <span className="inline-flex items-center gap-2 bg-emerald-950/90 border border-emerald-500/40 px-3.5 py-1.5 rounded-full text-xs font-bold text-emerald-300">
-            <Sparkles className="w-3.5 h-3.5 text-gold-400" />
-            <span>MIRATYMZ CODE AMBASSADOR PROGRAMME</span>
-          </span>
-          <h1 className="text-3xl sm:text-5xl font-black tracking-tight">
-            Share Python. Earn Recognition.
-          </h1>
-          <p className="text-sm sm:text-base text-slate-300 max-w-2xl mx-auto leading-relaxed">
-            Whether you are an enrolled student or a Python Quiz challenger, claim your personal Ambassador Code, invite classmates, and unlock verified rewards as they enrol.
-          </p>
-        </div>
-      </section>
+      <PageHeader
+        variant="marketing"
+        eyebrow="MiraTymz Code Ambassador Programme"
+        title="Share Python. Earn Recognition."
+        subtitle="Whether you are an enrolled student or a Python Quiz challenger, claim your personal Ambassador Code, invite classmates, and unlock verified rewards as they enrol."
+      />
 
-      <section className="max-w-4xl mx-auto px-4 sm:px-6 py-10 space-y-8">
+      <section className="ui-container max-w-4xl py-8 sm:py-10 space-y-8">
         {/* Tier Roadmap */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {[
@@ -99,41 +94,38 @@ export default function AmbassadorPage() {
               req: '2 Verified Paid Enrolments',
               perk: 'Special Ambassador Tuition Perk / Bonus Study Pack',
               badgeImg: '/images/tiers/bronze.png',
-              style: 'border-emerald-200 bg-emerald-50/70 text-emerald-950',
+              accent: 'border-emerald-200 bg-emerald-50/50 text-emerald-950',
             },
             {
               tier: 'Silver Ambassador',
               req: '5 Verified Paid Enrolments',
               perk: 'Bonus Course Track Access + Certificate Highlight',
               badgeImg: '/images/tiers/silver.png',
-              style: 'border-sky-200 bg-sky-50/70 text-sky-950',
+              accent: 'border-sky-200 bg-sky-50/50 text-sky-950',
             },
             {
               tier: 'Gold Code Ambassador',
               req: '10+ Verified Paid Enrolments',
               perk: 'Top Mentor Recognition + Portfolio Spotlight',
               badgeImg: '/images/tiers/gold.png',
-              style: 'border-amber-300 bg-amber-50/80 text-amber-950',
+              accent: 'border-amber-200 bg-amber-50/60 text-amber-950',
             },
           ].map((item) => (
-            <div key={item.tier} className={`rounded-2xl border border-b-4 p-5 space-y-2 shadow-sm ${item.style}`}>
+            <SurfaceCard key={item.tier} padding="md" className={`space-y-2 ${item.accent}`}>
               <div className="flex items-center justify-between gap-2">
-                <div className="text-xs font-black uppercase tracking-wider opacity-75">{item.req}</div>
-                <img src={item.badgeImg} alt={item.tier} className="w-9 h-9 object-contain shrink-0 drop-shadow-sm" />
+                <div className="text-[11px] font-semibold uppercase tracking-wider opacity-80">{item.req}</div>
+                <img src={item.badgeImg} alt={item.tier} className="w-8 h-8 object-contain shrink-0" />
               </div>
-              <h3 className="text-base font-black">{item.tier}</h3>
+              <h3 className="text-base font-bold">{item.tier}</h3>
               <p className="text-xs opacity-90 leading-relaxed">{item.perk}</p>
-            </div>
+            </SurfaceCard>
           ))}
         </div>
 
         {/* Ambassador Dashboard / Claim Form */}
-        <div className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 shadow-sm space-y-6">
+        <SurfaceCard padding="lg" className="space-y-6">
           {loading && !ambassador ? (
-            <div className="py-10 flex items-center justify-center gap-2 text-xs font-bold text-slate-500">
-              <Loader2 className="w-5 h-5 animate-spin text-brand-700" />
-              <span>Loading Ambassador Dashboard...</span>
-            </div>
+            <LoadingState label="Loading Ambassador Dashboard..." />
           ) : ambassador ? (
             <div className="space-y-6">
               <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
@@ -272,11 +264,11 @@ export default function AmbassadorPage() {
                     Check
                   </button>
                 </div>
-                {errorMsg && <p className="text-xs text-red-600 font-semibold">{errorMsg}</p>}
+                {errorMsg && <InlineAlert tone="error">{errorMsg}</InlineAlert>}
               </div>
             </div>
           )}
-        </div>
+        </SurfaceCard>
 
         <div className="text-center">
           <Link href="/quiz" className="text-xs font-extrabold text-brand-800 hover:underline">

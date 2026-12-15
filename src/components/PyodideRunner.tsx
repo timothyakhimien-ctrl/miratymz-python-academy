@@ -16,13 +16,7 @@ import {
   Minimize2,
 } from 'lucide-react';
 import PythonCodeEditor from './PythonCodeEditor';
-
-declare global {
-  interface Window {
-    loadPyodide?: (config?: { indexURL?: string }) => Promise<any>;
-    __miratymzPyodide?: any;
-  }
-}
+import { warmupPyodideWorker, runPythonInWorker } from '@/lib/pyodideWorkerClient';
 
 interface PyodideRunnerProps {
   lessonId: number;
@@ -79,56 +73,23 @@ export default function PyodideRunner({
     setSaveState('idle');
   }, [lessonId, initialCode, starterCode, initialOutput, initialError, initialStatus]);
 
-  // Load Pyodide once in browser
+  // Pre-warm Pyodide in a dedicated Web Worker (keeps main thread responsive)
   useEffect(() => {
     let mounted = true;
-    async function initPyodide() {
-      if (window.__miratymzPyodide) {
+    warmupPyodideWorker()
+      .then(() => {
         if (mounted) {
           setPyodideReady(true);
           setLoadingPyodide(false);
         }
-        return;
-      }
-
-      try {
-        if (!window.loadPyodide) {
-          await new Promise<void>((resolve, reject) => {
-            const existing = document.getElementById('pyodide-cdn-script');
-            if (existing) {
-              existing.addEventListener('load', () => resolve());
-              existing.addEventListener('error', () => reject(new Error('Failed to load Pyodide')));
-              return;
-            }
-            const script = document.createElement('script');
-            script.id = 'pyodide-cdn-script';
-            script.src = 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js';
-            script.async = true;
-            script.onload = () => resolve();
-            script.onerror = () => reject(new Error('Could not load Pyodide runtime'));
-            document.head.appendChild(script);
-          });
-        }
-
-        if (window.loadPyodide && !window.__miratymzPyodide) {
-          window.__miratymzPyodide = await window.loadPyodide({
-            indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/',
-          });
-        }
-
-        if (mounted) {
-          setPyodideReady(true);
-          setLoadingPyodide(false);
-        }
-      } catch (err) {
-        console.error('Pyodide init error:', err);
+      })
+      .catch((err) => {
+        console.error('Pyodide worker init error:', err);
         if (mounted) {
           setLoadingPyodide(false);
           setErrorOut('Could not load in-browser Python engine. Check your internet connection and refresh.');
         }
-      }
-    }
-    initPyodide();
+      });
     return () => {
       mounted = false;
     };
@@ -165,37 +126,15 @@ export default function PyodideRunner({
   }, [code, lessonId, trackingId, studentName]);
 
   const handleRunCode = async () => {
-    if (!window.__miratymzPyodide) return;
     setRunning(true);
     setOutput('');
     setErrorOut('');
     setSubmitMsg('');
 
     try {
-      const py = window.__miratymzPyodide;
-      // Automatically load supported packages like numpy, pandas, scipy, etc. when imported
-      try {
-        await py.loadPackagesFromImports(code);
-      } catch {
-        // Ignore package pre-load warnings; exec will report any genuine ModuleNotFoundError
-      }
-      py.globals.set('__student_code__', code);
-      const resultJson = await py.runPythonAsync(`
-import sys, io, traceback, json
-_stdout = io.StringIO()
-_stderr = io.StringIO()
-_old_out, _old_err = sys.stdout, sys.stderr
-sys.stdout, sys.stderr = _stdout, _stderr
-_err_msg = ""
-try:
-    exec(__student_code__, {})
-except Exception:
-    _err_msg = traceback.format_exc()
-finally:
-    sys.stdout, sys.stderr = _old_out, _old_err
-json.dumps({"stdout": _stdout.getvalue(), "stderr": _stderr.getvalue() + _err_msg})
-`);
-      const parsed = JSON.parse(resultJson);
+      const parsed = await runPythonInWorker(code);
+      setPyodideReady(true);
+      setLoadingPyodide(false);
       setOutput(parsed.stdout || '');
       setErrorOut(parsed.stderr || '');
     } catch (err: any) {

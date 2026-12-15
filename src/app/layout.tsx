@@ -1,7 +1,20 @@
 import type { Metadata } from 'next';
+import { Plus_Jakarta_Sans, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 import SiteShell from '@/components/SiteShell';
 import { getPublicPromoSettings } from '@/lib/promo';
+
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  variable: '--font-sans',
+  display: 'swap',
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
+  variable: '--font-mono',
+  display: 'swap',
+});
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -55,8 +68,8 @@ export default async function RootLayout({
   const initialPromo = await getPublicPromoSettings();
 
   return (
-    <html lang="en" className="scroll-smooth">
-      <body className="min-h-screen flex flex-col antialiased selection:bg-brand-500 selection:text-white">
+    <html lang="en" className={`scroll-smooth ${plusJakarta.variable} ${jetbrainsMono.variable}`}>
+      <body className="min-h-screen flex flex-col font-sans antialiased bg-slate-50 text-slate-900 selection:bg-brand-600 selection:text-white">
         <SiteShell initialPromo={initialPromo}>{children}</SiteShell>
       </body>
     </html>

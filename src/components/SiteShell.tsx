@@ -12,6 +12,88 @@ import { SantaCapIcon, isChristmasPeriod } from './ChristmasSnow';
 import AmbassadorHubModal from './AmbassadorHubModal';
 import PwaInstallPrompt from './PwaInstallPrompt';
 
+function PromoCountdownBar({
+  enabled,
+  slots,
+  unibenFee,
+  expiresAt,
+}: {
+  enabled: boolean;
+  slots: number;
+  unibenFee: number;
+  expiresAt: string;
+}) {
+  const [timeLeft, setTimeLeft] = useState<{
+    days: number;
+    hours: number;
+    minutes: number;
+    seconds: number;
+    isExpired: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    const calculateTime = () => {
+      const difference = new Date(expiresAt).getTime() - Date.now();
+      if (difference <= 0 || !enabled) {
+        setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0, isExpired: true });
+        return;
+      }
+      setTimeLeft({
+        days: Math.floor(difference / (1000 * 60 * 60 * 24)),
+        hours: Math.floor((difference / (1000 * 60 * 60)) % 24),
+        minutes: Math.floor((difference / 1000 / 60) % 60),
+        seconds: Math.floor((difference / 1000) % 60),
+        isExpired: false,
+      });
+    };
+
+    calculateTime();
+    const interval = setInterval(calculateTime, 1000);
+    return () => clearInterval(interval);
+  }, [expiresAt, enabled]);
+
+  const showOffer = enabled && (!timeLeft || !timeLeft.isExpired);
+
+  return (
+    <div className="bg-slate-950 text-brand-200 text-xs py-2 px-3 text-center font-medium border-b border-slate-800 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 leading-tight">
+      {showOffer ? (
+        <>
+          <span className="bg-amber-400 text-slate-950 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider inline-flex items-center gap-1 shrink-0">
+            <Flame className="w-3 h-3 text-amber-900" />
+            <span>Only {slots} seats left</span>
+          </span>
+          <span className="text-slate-200">
+            UNIBEN 30% Subsidy Active (₦{unibenFee.toLocaleString()}) &bull; Ends In:
+          </span>
+          <span className="font-mono font-black text-gold-400 bg-brand-900/90 px-2 py-0.5 rounded border border-brand-700/60 text-[11px] tracking-wider shrink-0">
+            {timeLeft
+              ? `${String(timeLeft.days).padStart(2, '0')}d : ${String(timeLeft.hours).padStart(2, '0')}h : ${String(timeLeft.minutes).padStart(2, '0')}m : ${String(timeLeft.seconds).padStart(2, '0')}s`
+              : '--d : --h : --m : --s'}
+          </span>
+          <Link
+            href="/register"
+            className="text-gold-400 hover:text-white font-extrabold underline transition whitespace-nowrap ml-1"
+          >
+            Claim Offer &rarr;
+          </Link>
+        </>
+      ) : (
+        <>
+          <span className="bg-emerald-500 text-brand-950 text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0">
+            Enrollment Open
+          </span>
+          <span>
+            Cohort Admission Open &bull; Register Now to Join Early
+          </span>
+          <Link href="/register" className="text-gold-400 font-bold underline hover:text-white transition whitespace-nowrap">
+            Enroll Now &rarr;
+          </Link>
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function SiteShell({
   children,
   initialPromo,
@@ -151,33 +233,13 @@ export default function SiteShell({
     enabled: initialPromo ? initialPromo.isOfferActive : true,
     slots: initialPromo?.limitedOfferSlots || 7,
     unibenFee: initialPromo ? initialPromo.unibenFee : 5950,
-    expiresAt: initialPromo?.expiresAt || new Date(Date.now() + 72 * 3600 * 1000).toISOString(),
+    expiresAt: initialPromo?.expiresAt || '2026-12-31T23:59:59.000Z',
   });
+  const [christmasActive, setChristmasActive] = useState(false);
 
-  const [timeLeft, setTimeLeft] = useState<{
-    days: number;
-    hours: number;
-    minutes: number;
-    seconds: number;
-    isExpired: boolean;
-  }>(() => {
-    if (initialPromo && !initialPromo.isOfferActive) {
-      return { days: 0, hours: 0, minutes: 0, seconds: 0, isExpired: true };
-    }
-    const diff =
-      (initialPromo?.expiresAt ? new Date(initialPromo.expiresAt).getTime() : Date.now() + 72 * 3600 * 1000) -
-      Date.now();
-    if (diff <= 0) {
-      return { days: 0, hours: 0, minutes: 0, seconds: 0, isExpired: true };
-    }
-    return {
-      days: Math.floor(diff / (1000 * 60 * 60 * 24)),
-      hours: Math.floor((diff / (1000 * 60 * 60)) % 24),
-      minutes: Math.floor((diff / 1000 / 60) % 60),
-      seconds: Math.floor((diff / 1000) % 60),
-      isExpired: false,
-    };
-  });
+  useEffect(() => {
+    setChristmasActive(isChristmasPeriod());
+  }, []);
 
   // Fetch live promo settings on mount to catch any background updates
   useEffect(() => {
@@ -191,7 +253,7 @@ export default function SiteShell({
             enabled: isOfferActive,
             slots: Number(data.promoSettings.limitedOfferSlots) || 7,
             unibenFee: Number(data.effectiveFees?.uniben || data.promoSettings.unibenDiscountFee) || 5950,
-            expiresAt: data.promoSettings.expiresAt || new Date(Date.now() + 72 * 3600 * 1000).toISOString(),
+            expiresAt: data.promoSettings.expiresAt || '2026-12-31T23:59:59.000Z',
           });
         }
       } catch {
@@ -200,26 +262,6 @@ export default function SiteShell({
     }
     loadSettings();
   }, []);
-
-  // Live countdown timer interval
-  useEffect(() => {
-    const calculateTime = () => {
-      const difference = new Date(promo.expiresAt).getTime() - Date.now();
-      if (difference <= 0 || !promo.enabled) {
-        setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0, isExpired: true });
-        return;
-      }
-      const days = Math.floor(difference / (1000 * 60 * 60 * 24));
-      const hours = Math.floor((difference / (1000 * 60 * 60)) % 24);
-      const minutes = Math.floor((difference / 1000 / 60) % 60);
-      const seconds = Math.floor((difference / 1000) % 60);
-      setTimeLeft({ days, hours, minutes, seconds, isExpired: false });
-    };
-
-    calculateTime();
-    const interval = setInterval(calculateTime, 1000);
-    return () => clearInterval(interval);
-  }, [promo.expiresAt, promo.enabled]);
 
   // WhatsApp DM prefilled URL
   const whatsappUrl =
@@ -237,42 +279,13 @@ export default function SiteShell({
 
       {!hidePublicChrome && (
         <>
-          {/* Top Notification Bar with Live Urgency Countdown */}
-      <div className="bg-gradient-to-r from-brand-950 via-slate-900 to-brand-950 text-brand-300 text-xs py-2 px-3 text-center font-medium border-b border-brand-900/60 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 leading-tight">
-        {!timeLeft.isExpired ? (
-          <>
-            <span className="bg-amber-500 text-brand-950 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider inline-flex items-center gap-1 shrink-0 animate-pulse">
-              <Flame className="w-3.5 h-3.5 text-red-700 animate-pulse" />
-              <span>🔥 ONLY {promo.slots} SEATS LEFT</span>
-            </span>
-            <span className="text-slate-200">
-              UNIBEN 30% Subsidy Active (₦{promo.unibenFee.toLocaleString()}) &bull; Ends In:
-            </span>
-            <span className="font-mono font-black text-gold-400 bg-brand-900/90 px-2 py-0.5 rounded border border-brand-700/60 text-[11px] tracking-wider shrink-0">
-              {String(timeLeft.days).padStart(2, '0')}d : {String(timeLeft.hours).padStart(2, '0')}h :{' '}
-              {String(timeLeft.minutes).padStart(2, '0')}m : {String(timeLeft.seconds).padStart(2, '0')}s
-            </span>
-            <Link
-              href="/register"
-              className="text-gold-400 hover:text-white font-extrabold underline transition whitespace-nowrap ml-1"
-            >
-              Claim Offer &rarr;
-            </Link>
-          </>
-        ) : (
-          <>
-            <span className="bg-emerald-500 text-brand-950 text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0">
-              Enrollment Open
-            </span>
-            <span>
-              Cohort Admission Open &bull; Register Now to Join Early
-            </span>
-            <Link href="/register" className="text-gold-400 font-bold underline hover:text-white transition whitespace-nowrap">
-              Enroll Now &rarr;
-            </Link>
-          </>
-        )}
-      </div>
+          {/* Top Notification Bar with Isolated Live Urgency Countdown */}
+          <PromoCountdownBar
+            enabled={promo.enabled}
+            slots={promo.slots}
+            unibenFee={promo.unibenFee}
+            expiresAt={promo.expiresAt}
+          />
 
       {/* Navigation Header — Option A Clean Modern Academy Layout */}
       <header className="sticky top-0 z-50 w-full bg-white/95 backdrop-blur-md border-b border-slate-200/90">
@@ -308,11 +321,11 @@ export default function SiteShell({
         </div>
 
         {/* Main Header Row */}
-        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 min-w-0">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4 min-w-0">
           {/* Left: Official Logo & Academy Name */}
           <Link href="/" className="flex items-center gap-2.5 group min-w-0">
             <div className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-visible shrink-0">
-              {isChristmasPeriod() && (
+              {christmasActive && (
                 <SantaCapIcon className="w-6 h-6 absolute -top-3 -right-2 rotate-12 pointer-events-none drop-shadow z-10" />
               )}
               <img
@@ -420,10 +433,10 @@ export default function SiteShell({
           </nav>
 
           {/* Right: Primary Highlighted CTA + Mobile Menu Trigger */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <Link
               href="/register"
-              className="bg-brand-800 hover:bg-brand-900 text-white text-xs sm:text-sm font-semibold px-4 sm:px-5 py-2 sm:py-2.5 rounded-xl shadow-sm hover:shadow transition inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="bg-brand-700 hover:bg-brand-800 text-white text-xs sm:text-sm font-semibold px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl shadow-xs hover:shadow-sm transition inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <span>Enroll Now</span>
               <span className="hidden sm:inline">&rarr;</span>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { usePathname } from 'next/navigation';
 import { Download, X, Share, PlusSquare } from 'lucide-react';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -10,8 +11,13 @@ interface BeforeInstallPromptEvent extends Event {
 
 const DISMISS_KEY = 'miratymz_pwa_dismissed_at';
 const DISMISS_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
+const HIDDEN_ROUTE_PREFIXES = ['/quiz', '/arena', '/portal', '/register', '/admin'];
 
 export default function PwaInstallPrompt() {
+  const pathname = usePathname() || '';
+  const isWorkspaceOrFormRoute = HIDDEN_ROUTE_PREFIXES.some((prefix) =>
+    pathname.startsWith(prefix)
+  );
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isIos, setIsIos] = useState(false);
   const [showBanner, setShowBanner] = useState(false);
@@ -83,7 +89,7 @@ export default function PwaInstallPrompt() {
     }
   };
 
-  if (!showBanner) return null;
+  if (!showBanner || isWorkspaceOrFormRoute) return null;
 
   return (
     <div className="fixed bottom-20 sm:bottom-4 left-3 right-3 sm:right-auto sm:left-5 z-30 sm:max-w-sm bg-slate-950/95 backdrop-blur-md text-white border border-emerald-500/40 rounded-2xl p-3.5 shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-300">

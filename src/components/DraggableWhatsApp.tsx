@@ -121,14 +121,14 @@ export default function DraggableWhatsApp({ whatsappUrl }: { whatsappUrl: string
         userSelect: 'none',
         WebkitUserSelect: 'none',
       }}
-      className={`fixed bottom-4 right-3 sm:bottom-5 sm:right-6 z-40 flex items-center gap-2 bg-[#25D366] hover:bg-[#20ba59] text-white px-3 py-2.5 sm:px-4 sm:py-3 rounded-full shadow-2xl hover:shadow-green-500/40 border-2 border-white/40 select-none ${
-        dragging ? 'cursor-grabbing scale-105 opacity-95' : 'cursor-grab transition-shadow duration-300'
+      className={`fixed bottom-4 right-3 sm:bottom-5 sm:right-6 z-40 flex items-center gap-2 bg-[#25D366] hover:bg-[#20ba59] text-white p-2.5 sm:px-3.5 sm:py-2.5 rounded-full shadow-lg hover:shadow-xl border border-white/50 select-none ${
+        dragging ? 'cursor-grabbing scale-105 opacity-95' : 'cursor-grab transition-shadow duration-200'
       }`}
     >
       <GripVertical className="w-3.5 h-3.5 text-emerald-100/80 shrink-0 hidden sm:block" />
-      <span className="relative flex h-2.5 w-2.5 sm:h-3 sm:w-3 shrink-0">
-        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-80" />
-        <span className="relative inline-flex rounded-full h-2.5 w-2.5 sm:h-3 sm:w-3 bg-white" />
+      <span className="relative flex h-2 w-2 sm:h-2.5 sm:w-2.5 shrink-0">
+        <span className="animate-ping motion-reduce:animate-none absolute inline-flex h-full w-full rounded-full bg-white opacity-75" />
+        <span className="relative inline-flex rounded-full h-2 w-2 sm:h-2.5 sm:w-2.5 bg-white" />
       </span>
       <span className="w-6 h-6 rounded-full bg-white flex items-center justify-center shrink-0 shadow-sm">
         <img
