@@ -16,6 +16,9 @@ import {
   Loader2,
   GraduationCap,
 } from 'lucide-react';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { SurfaceCard } from '@/components/ui/SurfaceCard';
+import { LoadingState, EmptyState, InlineAlert } from '@/components/ui/StateFeedback';
 
 interface CourseItem {
   id: number;
@@ -101,85 +104,82 @@ export default function CoursesCatalogPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 pb-20">
-      {/* Hero Banner */}
-      <section className="bg-gradient-to-br from-brand-950 via-brand-900 to-slate-900 text-white py-12 sm:py-16 border-b border-brand-800">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-4">
-          <div className="inline-flex items-center gap-2 bg-brand-800/80 border border-brand-600/50 px-3.5 py-1.5 rounded-full text-xs font-bold text-gold-400">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>MIRATYMZ LEARNING TRACKS &amp; COURSE CATALOG</span>
-          </div>
-          <h1 className="text-3xl sm:text-5xl font-black tracking-tight">
-            Structured Paths to Real Software Competence
-          </h1>
-          <p className="text-sm sm:text-base text-slate-300 max-w-2xl mx-auto leading-relaxed">
-            Explore our flagship 8-week Python Mastery track open for enrollment now, and join priority waitlists for upcoming web, full-stack, and data science programmes.
-          </p>
+      <PageHeader
+        variant="marketing"
+        eyebrow="Learning Tracks & Course Catalog"
+        title="Structured Paths to Real Software Competence"
+        subtitle="Explore our flagship 8-week Python Mastery track open for enrollment now, and join priority waitlists for upcoming web, full-stack, and data science programmes."
+      />
 
-          {/* Filter Pills */}
-          <div className="flex flex-wrap items-center justify-center gap-2 pt-3">
-            {[
-              { id: 'all', label: `All Courses (${courses.length})` },
-              { id: 'available', label: `Available Now (${courses.filter((c) => c.is_available).length})` },
-              { id: 'upcoming', label: `Coming Soon (${courses.filter((c) => !c.is_available).length})` },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setFilter(tab.id as any)}
-                className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition ${
-                  filter === tab.id
-                    ? 'bg-gold-500 text-brand-950 shadow-lg'
-                    : 'bg-white/10 hover:bg-white/15 text-slate-200 border border-white/15'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+      {/* Filter Toolbar */}
+      <section className="ui-container pt-8">
+        <div className="flex flex-wrap items-center gap-2">
+          {[
+            { id: 'all', label: `All Courses (${courses.length})` },
+            { id: 'available', label: `Available Now (${courses.filter((c) => c.is_available).length})` },
+            { id: 'upcoming', label: `Coming Soon (${courses.filter((c) => !c.is_available).length})` },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setFilter(tab.id as any)}
+              className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition border ${
+                filter === tab.id
+                  ? 'bg-brand-800 text-white border-brand-800 shadow-xs'
+                  : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:text-slate-900'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
       </section>
 
       {/* Course Cards Grid */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12">
+      <section className="ui-container py-6 sm:py-8">
         {loading ? (
-          <div className="flex flex-col items-center justify-center py-20 text-slate-500 gap-3">
-            <Loader2 className="w-8 h-8 animate-spin text-brand-700" />
-            <span className="text-sm font-bold">Loading Course Catalog...</span>
-          </div>
+          <LoadingState label="Loading Course Catalog..." className="py-16" />
+        ) : filteredCourses.length === 0 ? (
+          <EmptyState
+            icon={<BookOpen className="w-5 h-5" />}
+            title="No courses match this filter"
+            description="Try switching back to All Courses to view every available and upcoming track."
+          />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {filteredCourses.map((course) => (
-              <div
+              <SurfaceCard
                 key={course.id}
-                className={`rounded-3xl p-6 sm:p-8 flex flex-col justify-between transition shadow-sm border-2 ${
-                  course.is_available
-                    ? 'bg-white border-emerald-500 shadow-emerald-950/5'
-                    : 'bg-white/80 border-slate-200'
+                variant="interactive"
+                padding="lg"
+                className={`flex flex-col justify-between ${
+                  course.is_available ? 'border-brand-300 ring-1 ring-brand-500/15' : ''
                 }`}
               >
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-brand-800 bg-brand-50 border border-brand-200 px-3 py-1 rounded-full">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-brand-700 bg-brand-50 border border-brand-200 px-2.5 py-0.5 rounded-md">
                       {course.category}
                     </span>
 
                     {course.is_available ? (
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-900 border border-emerald-300 px-3 py-1 rounded-full">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-0.5 rounded-md">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                         <span>Available Now</span>
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-300 px-3 py-1 rounded-full">
-                        <Lock className="w-3.5 h-3.5 text-amber-700" />
-                        <span>Not Available Yet &bull; Coming Soon</span>
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 px-2.5 py-0.5 rounded-md">
+                        <Lock className="w-3.5 h-3.5 text-amber-600" />
+                        <span>Coming Soon</span>
                       </span>
                     )}
                   </div>
 
                   <div>
-                    <h2 className="text-xl sm:text-2xl font-black text-slate-900 leading-snug">
+                    <h2 className="text-lg sm:text-xl font-bold text-slate-900 leading-snug">
                       {course.title}
                     </h2>
-                    <p className="text-xs sm:text-sm font-semibold text-brand-700 mt-1">
+                    <p className="text-xs sm:text-sm font-medium text-brand-700 mt-1">
                       {course.subtitle}
                     </p>
                   </div>
@@ -188,30 +188,30 @@ export default function CoursesCatalogPage() {
                     {course.description}
                   </p>
 
-                  <div className="flex flex-wrap items-center gap-3 pt-2 text-xs font-bold text-slate-600">
-                    <span className="inline-flex items-center gap-1.5 bg-slate-100 px-3 py-1.5 rounded-xl">
-                      <Clock className="w-3.5 h-3.5 text-brand-700" />
+                  <div className="flex flex-wrap items-center gap-2 pt-1 text-xs font-medium text-slate-600">
+                    <span className="inline-flex items-center gap-1.5 bg-slate-100 px-2.5 py-1 rounded-md">
+                      <Clock className="w-3.5 h-3.5 text-slate-500" />
                       <span>{course.duration}</span>
                     </span>
-                    <span className="inline-flex items-center gap-1.5 bg-slate-100 px-3 py-1.5 rounded-xl">
-                      <Layers className="w-3.5 h-3.5 text-brand-700" />
+                    <span className="inline-flex items-center gap-1.5 bg-slate-100 px-2.5 py-1 rounded-md">
+                      <Layers className="w-3.5 h-3.5 text-slate-500" />
                       <span>{course.level}</span>
                     </span>
                     {course.is_available && (
-                      <span className="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-800 px-3 py-1.5 rounded-xl border border-emerald-200">
+                      <span className="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-800 px-2.5 py-1 rounded-md border border-emerald-200">
                         <Code2 className="w-3.5 h-3.5" />
-                        <span>{course.lesson_count || 8} Weekly Modules + Pyodide Lab</span>
+                        <span>{course.lesson_count || 8} Modules + Pyodide Lab</span>
                       </span>
                     )}
                   </div>
                 </div>
 
-                <div className="pt-6 mt-6 border-t border-slate-100 flex flex-col sm:flex-row gap-3">
+                <div className="pt-5 mt-6 border-t border-slate-100 flex flex-col sm:flex-row gap-2.5">
                   {course.is_available ? (
                     <>
                       <Link
                         href="/register"
-                        className="flex-1 bg-brand-800 hover:bg-brand-900 text-white font-black text-sm py-3.5 px-5 rounded-xl shadow transition flex items-center justify-center gap-2"
+                        className="ui-btn-primary flex-1 justify-center"
                       >
                         <span>Enroll Now</span>
                         <ArrowRight className="w-4 h-4" />
@@ -238,7 +238,7 @@ export default function CoursesCatalogPage() {
                     </button>
                   )}
                 </div>
-              </div>
+              </SurfaceCard>
             ))}
           </div>
         )}
